@@ -17,6 +17,10 @@ import com.opspilot.knowledge.KnowledgeAiUnavailableException;
 import com.opspilot.knowledge.KnowledgeContentChangedException;
 import com.opspilot.knowledge.KnowledgeReindexRateLimitException;
 import com.opspilot.knowledge.KnowledgeReindexTooLargeException;
+import com.opspilot.agent.AgentActionConflictException;
+import com.opspilot.agent.AgentActionNotFoundException;
+import com.opspilot.agent.AgentAiUnavailableException;
+import com.opspilot.agent.AgentInvalidToolException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.http.HttpStatus;
@@ -109,6 +113,24 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(KnowledgeReindexTooLargeException.class)
     ResponseEntity<ApiError> handleKnowledgeReindexSize(KnowledgeReindexTooLargeException exception) {
         return response(HttpStatus.PAYLOAD_TOO_LARGE, exception.getMessage(), Map.of());
+    }
+    @ExceptionHandler(AgentAiUnavailableException.class)
+    ResponseEntity<ApiError> handleAgentUnavailable(AgentAiUnavailableException exception) {
+        return response(HttpStatus.SERVICE_UNAVAILABLE,
+                "The local agent service is temporarily unavailable", Map.of());
+    }
+    @ExceptionHandler(AgentInvalidToolException.class)
+    ResponseEntity<ApiError> handleInvalidAgentTool(AgentInvalidToolException exception) {
+        return response(HttpStatus.BAD_GATEWAY,
+                "The agent returned an invalid tool request; no action was executed", Map.of());
+    }
+    @ExceptionHandler(AgentActionNotFoundException.class)
+    ResponseEntity<ApiError> handleAgentActionNotFound(AgentActionNotFoundException exception) {
+        return response(HttpStatus.NOT_FOUND, exception.getMessage(), Map.of());
+    }
+    @ExceptionHandler(AgentActionConflictException.class)
+    ResponseEntity<ApiError> handleAgentActionConflict(AgentActionConflictException exception) {
+        return response(HttpStatus.CONFLICT, exception.getMessage(), Map.of());
     }
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiError> handleUnexpectedError(Exception exception) {

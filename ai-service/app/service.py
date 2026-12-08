@@ -4,12 +4,12 @@ import asyncio
 import json
 import re
 import uuid
+from typing import TYPE_CHECKING
 
 import httpx
 from qdrant_client import models
 
 from app.chunking import MarkdownChunker
-from app.embedding import Embeddings
 from app.models import (
     AnswerRequest,
     AnswerResponse,
@@ -21,6 +21,9 @@ from app.models import (
 )
 from app.settings import Settings
 from app.vector_store import VectorStore
+
+if TYPE_CHECKING:
+    from app.embedding import Embeddings
 
 _POINT_NAMESPACE = uuid.UUID("97be4b2a-71d5-49d4-8243-b1c18e7a8c72")
 _SYSTEM_PROMPT = """You answer OpsPilot workspace questions using only the supplied evidence.

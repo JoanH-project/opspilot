@@ -1,10 +1,10 @@
 # OpsPilot — Project Roadmap & Team Guide
 
-> **Updated:** 2026-11-13
-> **Current Milestone:** V3 Knowledge / RAG — ready for human review
-> **Overall Progress:** V1 and V2 are merged into `main`. V3 acceptance tests passed on code SHA `b8adb8903724f918ecb518da8114fe38a0c4a2b2`; all three required workflows passed on that SHA. PR #10 is open and unmerged; see `docs/V3_ACCEPTANCE.md`.
-> **Current Sprint:** PR #10 human code review
-> **Next Major Milestone:** Complete V3 human review; do not start V4 before that handoff is resolved
+> **Updated:** 2026-12-08
+> **Current Milestone:** V4 Agent / Tool Calling — implementation in progress
+> **Overall Progress:** V1–V3 are merged into `main`; V3 merge commit is `f757650e4c8806720d87faec0c302ef58f39b0b9`. PR #10 is closed by merge. V4 implementation, verification, documentation, and reviewable PR delivery are in progress.
+> **Current Sprint:** V4 workspace-scoped Agent with confirmed task writes
+> **Next Major Milestone:** Finish V4 evidence and open a reviewable PR; do not merge without owner review
 
 ## 1. Project goal
 
@@ -35,7 +35,8 @@ The final goal is **not** a chat UI with an LLM attached. The AI layer must oper
 | 7 | Workspace Documents / Knowledge Base foundation | ✅ Complete |
 | 8 | Activity Logs + Dashboard Aggregation | ✅ Complete |
 | V2 | Production configuration / Redis auth protection / observability / service reliability | ✅ Complete and merged through PR #9; see `docs/V2_ACCEPTANCE.md` |
-| V3 | Local workspace knowledge retrieval and grounded answers | 🚧 In progress on `feat/v3-knowledge-rag`; see `docs/V3_ACCEPTANCE.md` |
+| V3 | Local workspace knowledge retrieval and grounded answers | ✅ Merged to `main` in PR #10; see `docs/V3_ACCEPTANCE.md` |
+| V4 | Workspace-scoped Agent and native tool calling | 🚧 In progress; see `docs/V4_ACCEPTANCE.md` |
 
 Phases 1–8 have been:
 - implemented,
@@ -47,7 +48,7 @@ Phases 1–8 have been:
 
 Phase 8 has been implemented, automatically tested, verified against real MySQL/Flyway V7, and exercised through JWT-authenticated HTTP flows. Verified behavior includes transactional activity recording, feed limits and ordering, dashboard aggregation, overdue-task rules, archive idempotency, tenant isolation, and persisted activity rows.
 
-The V1 backend feature implementation is complete and merged. Its API contract is frozen for V1. V2 is merged; V3 Knowledge/RAG is ready for human review as a separate milestone.
+The V1 backend feature implementation is complete and merged. Its API contract is frozen for V1. V2 and V3 are merged; V4 is the active milestone.
 
 The Phase 1–8 backend API contract is frozen for V1 except for bug fixes or explicitly agreed contract changes. The shared frontend reference is `docs/API_CONTRACT.md`.
 
@@ -60,7 +61,7 @@ The Phase 1–8 backend API contract is frozen for V1 except for bug fixes or ex
 - Previously reported isolated MySQL 8.4 and Spring Boot integration passed Flyway V1–V7, health, 28 authenticated HTTP checks, and headless Chrome flows (81 API responses), including auth restoration, tenant isolation, workspace switching, project/task/document writes, Dashboard activity, CORS, and a simulated project-list network failure with Retry. Separately, human F1 acceptance reported backend-unavailable UX and login after service recovery as passing.
 - Temporary services and data were removed after verification; the pre-existing `opspilot-mysql` container and `opspilot_mysql_data` volume remained healthy and untouched.
 - Consolidated [PR #7](https://github.com/JoanH-project/opspilot/pull/7) was merged into `main` on 2026-11-06 at merge commit `1c4e65d`. Frontend CI run [42184723079](https://github.com/JoanH-project/opspilot/actions/runs/42184723079) passed on its final head `3ce79d7` (install, 26 tests, lint, and build).
-- V1 is complete and frozen. V2 Production Backend is merged through PR #9. V3 Knowledge/RAG is ready for human review on `feat/v3-knowledge-rag`; PR #10 remains open. See `docs/V3_ACCEPTANCE.md` for evidence and limits.
+- V1 is complete and frozen. V2 Production Backend is merged through PR #9. V3 Knowledge/RAG was merged through PR #10 at `f757650e4c8806720d87faec0c302ef58f39b0b9`. See `docs/V3_ACCEPTANCE.md` for evidence and limits.
 
 ### V1 post-merge follow-ups
 
@@ -94,7 +95,7 @@ V2 Production Backend was merged through PR #9 into `main` on 2026-11-09. Its ve
 
 ## 3.3 V3 status
 
-V3 is on `feat/v3-knowledge-rag`, based on merged V2 `main`; PR #10 is **open and unmerged**. It adds V8 only, a private local Python retrieval service, Qdrant, local Ollama answer generation, and an authenticated Knowledge page. MySQL and Spring remain the source of truth and authorization boundary. Real HTTP acceptance passed on `b8adb8903724f918ecb518da8114fe38a0c4a2b2`: [Backend CI](https://github.com/JoanH-project/opspilot/actions/runs/43378130105), [AI Service CI](https://github.com/JoanH-project/opspilot/actions/runs/43378130078), and [Frontend CI](https://github.com/JoanH-project/opspilot/actions/runs/43378129996) all passed. The Backend run used Ubuntu 24.04/Java 21, MySQL 8.4 and Redis Testcontainers, Flyway V1–V8, random-port Spring Boot, HTTP JWT registration/login, and the actual Worker. Its only test substitute was a localhost AI HTTP stub. The `403`, repeated `413`, task state, cooldown, eight failed attempts, terminal `FAILED` with null retry/lease, no ninth attempt, and post-recovery `READY` assertions are recorded in [the acceptance record](docs/V3_ACCEPTANCE.md) and [the dated evidence](docs/evaluation/v3-http-boundary-2026-11-13.md); JUnit artifact is attached to Backend run 43378130105. Docker Desktop remains unresponsive locally; this was not reported as a local Testcontainers pass and no existing local MySQL volume was touched. The 13-revision/23-query synthetic retrieval fixture (Recall@5/Hit@5 1.0, MRR@5 0.9333, 8/8 negative queries empty) remains regression evidence only, not production-quality assurance. Preserve the frozen V1 API, V1–V7 migrations, V8 design boundary, and local E5/Ollama zero-paid-API approach. V3 is `V3_READY_FOR_HUMAN_REVIEW`; do not merge or start V4 in this handoff.
+V3 was merged into `main` in PR #10 at `f757650e4c8806720d87faec0c302ef58f39b0b9`. Its V3 acceptance and CI evidence remain in [docs/V3_ACCEPTANCE.md](docs/V3_ACCEPTANCE.md) and [the dated HTTP evidence](docs/evaluation/v3-http-boundary-2026-11-13.md). V3 remains the retrieval baseline; V4 does not change search scoring or revision-validation behavior.
 
 ## 4. Current product architecture
 
@@ -112,7 +113,7 @@ Activity / Dashboard / Business Services
                   ▼
                 MySQL
 
----------------- V3 Knowledge Layer (ready for human review) ----------------
+---------------- V3 Knowledge Layer (merged) ----------------
 
 MySQL document + transactional index state
    ↓
@@ -124,7 +125,7 @@ Spring verifies workspace + ACTIVE document + current revision
    ↓
 Local Ollama answer with verified citations
 
----------------- Future V4+ ----------------
+---------------- V4 Agent (in progress) ----------------
 Agent tools → Evaluation / Observability → MCP / Memory
 ```
 
@@ -152,7 +153,7 @@ Goal: a complete demonstrable product.
 - Frontend/backend integration
 - Docker-based local demo
 
-**Current version: V1 complete and frozen; V2 merged; V3 Knowledge/RAG is ready for human review.**
+**Current version: V1 complete and frozen; V2 merged; V3 Knowledge/RAG is merged; V4 Agent is in progress.**
 
 ### V2 — Production Backend
 
@@ -169,15 +170,11 @@ No queue, async job, SSE, broad caching, Kubernetes, cloud service, or AI behavi
 
 ### V3 — Knowledge AI / RAG
 
-**Status: ready for human review on PR #10.** See `docs/V3_ARCHITECTURE.md`, `docs/V3_API.md`, `docs/V3_EVALUATION.md`, and `docs/V3_ACCEPTANCE.md`.
-
-```text
-Document → Transactional index outbox → Chunk → E5 embedding → Qdrant retrieval → verified evidence → local Ollama answer
-```
-
-V3 keeps MySQL as source of truth and Spring as the authorization boundary. It adds a private Python service, tenant-filtered Qdrant, local answer generation, server-verified citations, a small synthetic retrieval corpus, and an isolated local Docker stack. The HTTP boundary acceptance passed in isolated GitHub Actions with real Spring Boot, MySQL, Redis, JWT, and Worker behavior; only the AI HTTP dependency was replaced by a test-local controlled service. The synthetic retrieval fixture is regression evidence, not a production-quality claim. Keep PR #10 open for human review and do not start V4 as part of that review handoff.
+**Status: merged into `main` through PR #10.** See [docs/V3_ARCHITECTURE.md](docs/V3_ARCHITECTURE.md), [docs/V3_API.md](docs/V3_API.md), [docs/V3_EVALUATION.md](docs/V3_EVALUATION.md), and [docs/V3_ACCEPTANCE.md](docs/V3_ACCEPTANCE.md). V3 preserves MySQL as source of truth and Spring as the authorization boundary. Its accepted retrieval, revision, and citation behavior remains the V4 baseline.
 
 ### V4 — Agent
+
+**Status: in progress.** V4 adds five allowlisted workspace tools, a local-model decision endpoint, and persisted previews for confirmed task writes. See [docs/V4_ACCEPTANCE.md](docs/V4_ACCEPTANCE.md); do not mark complete until local model, database concurrency, browser, security, and PR evidence are recorded.
 
 Agent works through real OpsPilot business capabilities and permissions.
 

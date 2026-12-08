@@ -1,0 +1,20 @@
+CREATE TABLE agent_pending_actions (
+    id VARCHAR(36) NOT NULL PRIMARY KEY,
+    client_request_id VARCHAR(36) NOT NULL,
+    user_id BIGINT NOT NULL,
+    workspace_id BIGINT NOT NULL,
+    membership_id BIGINT NOT NULL,
+    action_type VARCHAR(24) NOT NULL,
+    state VARCHAR(24) NOT NULL,
+    payload_json TEXT NOT NULL,
+    preview_json TEXT NOT NULL,
+    result_json TEXT NULL,
+    expires_at TIMESTAMP(6) NOT NULL,
+    created_at TIMESTAMP(6) NOT NULL,
+    consumed_at TIMESTAMP(6) NULL,
+    version BIGINT NOT NULL DEFAULT 0,
+    CONSTRAINT uk_agent_action_turn UNIQUE (workspace_id, user_id, client_request_id),
+    CONSTRAINT fk_agent_action_user FOREIGN KEY (user_id) REFERENCES users(id),
+    CONSTRAINT fk_agent_action_workspace FOREIGN KEY (workspace_id) REFERENCES workspaces(id),
+    INDEX idx_agent_action_owner_state (user_id, workspace_id, state, expires_at)
+);

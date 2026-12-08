@@ -11,6 +11,7 @@ import com.opspilot.user.UserRepository;
 import com.opspilot.workspace.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.PageRequest;
 
 @Service
 public class ProjectService {
@@ -48,9 +49,33 @@ public class ProjectService {
     }
 
     @Transactional(readOnly = true)
+    public List<ProjectResponse> findAgentCandidates(Long workspaceId, Long userId, String query, int limit) {
+        workspaceAccess.requireMembership(workspaceId, userId);
+        String safeQuery = query == null || query.isBlank() ? "" : query.trim();
+        return projectRepository.findAgentCandidates(workspaceId, ProjectStatus.ACTIVE, safeQuery,
+                        PageRequest.of(0, limit))
+                .stream().map(ProjectResponse::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ProjectResponse getForWorkspace(Long projectId, Long workspaceId, Long userId) {
+        workspaceAccess.requireMembership(workspaceId, userId);
+        return projectRepository.findByIdAndWorkspace(projectId, workspaceId)
+                .map(ProjectResponse::from).orElseThrow(ProjectNotFoundException::new);
+    }
+
+    @Transactional(readOnly = true)
     public ProjectResponse get(Long projectId, Long userId) {
         Project project = findProject(projectId);
         workspaceAccess.requireMembership(project.getWorkspace().getId(), userId);
+        return ProjectResponse.from(project);
+    }
+
+    @Transactional
+    public ProjectResponse lockForAgentAction(Long projectId, Long workspaceId, Long userId) {
+        workspaceAccess.requireMembership(workspaceId, userId);
+        Project project = projectRepository.findForUpdateByIdAndWorkspace(projectId, workspaceId)
+                .orElseThrow(ProjectNotFoundException::new);
         return ProjectResponse.from(project);
     }
 

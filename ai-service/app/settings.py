@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     qdrant_collection: str = "opspilot_knowledge"
     ollama_base_url: str = "http://ollama:11434"
     ollama_model: str = "qwen2.5:1.5b-instruct"
+    agent_model: str = "qwen3:4b"
     embedding_model: str = "intfloat/multilingual-e5-small"
     embedding_revision: str = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
     model_cache_dir: str = "/var/cache/huggingface"
@@ -21,6 +22,7 @@ class Settings(BaseSettings):
     search_min_score: float = Field(default=0.81, ge=-1, le=1)
     max_context_characters: int = Field(default=12000, ge=1000, le=20000)
     ollama_timeout_seconds: float = Field(default=300, ge=1, le=300)
+    agent_timeout_seconds: float = Field(default=60, ge=1, le=120)
 
 
 @lru_cache
