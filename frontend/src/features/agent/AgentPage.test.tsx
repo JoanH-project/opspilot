@@ -94,6 +94,7 @@ describe('Agent page', () => {
       status: 'NEEDS_INPUT', answer: 'Which project did you mean?\n\n- candidate(4): Launch — Active project',
       requestId: 'request-3', tools: [], pendingAction: null,
       clarification: { field: 'projectId', question: 'Which project did you mean?', candidates: [{ id: 4, label: 'Launch', detail: 'Active project' }] },
+      references: [],
     });
     renderAgent();
     await user.type(screen.getByRole('textbox', { name: 'Message OpsPilot' }), 'Create a task in Launch');
