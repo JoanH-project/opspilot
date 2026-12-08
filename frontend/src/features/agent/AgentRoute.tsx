@@ -54,8 +54,6 @@ function AgentChat({ token, workspace, logout }: {
   const [retryRequest, setRetryRequest] = useState<ChatRequest | null>(null);
   const activeRequest = useRef<AbortController | null>(null);
   const activeActionRef = useRef('');
-  const latestMessages = useRef(messages);
-  latestMessages.current = messages;
 
   useEffect(() => () => activeRequest.current?.abort(), []);
 
@@ -88,7 +86,7 @@ function AgentChat({ token, workspace, logout }: {
     event.preventDefault();
     const message = draft.trim();
     if (!message || sending || !token) return;
-    const prior = latestMessages.current.map(({ role, content }) => ({ role, content }));
+    const prior = messages.map(({ role, content }) => ({ role, content }));
     const request: ChatRequest = {
       turnId: newTurnId(),
       history: boundedHistory(prior),
