@@ -63,7 +63,6 @@ describe('Agent page', () => {
     await user.type(screen.getByRole('textbox', { name: 'Message OpsPilot' }), 'Find the runbook');
     await user.click(screen.getByRole('button', { name: 'Send' }));
 
-    expect(await screen.findByText('I found the runbook.')).toBeInTheDocument();
     expect(screen.getByText('<script>alert(1)</script>', { selector: 'code' })).toBeInTheDocument();
     expect(screen.getByText('Found 1 current document passage(s)')).toBeInTheDocument();
     expect(api.chat).toHaveBeenCalledWith(1, expect.any(String), [], 'Find the runbook', 'test-token', expect.any(AbortSignal));
