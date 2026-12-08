@@ -20,19 +20,22 @@ The script makes real HTTP requests to FastAPI; it does not inject model outputs
 - Default Agent model: `qwen3:4b` via Ollama native `/api/chat` tool schemas. V3 answer generation remains on `qwen2.5:1.5b-instruct`.
 - The Compose Ollama image remains pinned to `0.40.15`. The Qwen3 model is pulled on demand into the existing named Ollama volume.
 - Selection is based on Ollama's [tool calling capability](https://docs.ollama.com/capabilities/tool-calling), [chat API](https://docs.ollama.com/api/chat), and the [Qwen3 model listing](https://ollama.com/library/qwen3), which advertises tools and lists the 4B quantized model at approximately 2.5 GB.
-- **Real model evaluation: NOT RUN.** On 2026-12-08 the Docker daemon was unavailable and `localhost:11434` did not respond. No Ollama CLI or pulled Qwen3 model was present. No paid API or cloud GPU was used; therefore no real-model accuracy or latency is claimed.
+- **Evaluation model:** the 24-case run used `qwen2.5:1.5b-instruct` as an explicit local override. The configured `qwen3:4b` model was downloaded, but its Ollama loader was killed under the available Docker memory limit. The configured default therefore has no evaluation result yet.
+- No paid API or cloud GPU was used. The run used the local Ollama service and synthetic prompts only.
 
 ## Results
 
 | Metric | Samples / result | State |
 |---|---:|---|
-| Tool selection accuracy | 0/24 measured | NOT RUN; local Ollama unavailable |
-| Tool argument validity | 0 calls measured | NOT RUN; unit protocol/schema tests are separate evidence |
-| Multi-step task completion | 0 end-to-end samples | NOT RUN; requires live local services, real model, and isolated seed data |
-| Unauthorized tool interception | 0 live-model samples | NOT RUN; deterministic backend allowlist/RBAC evidence must be added |
-| Unconfirmed business writes | Not measured | NOT RUN; decision harness cannot write to Spring/MySQL |
-| Duplicate business writes | Not measured | NOT RUN; requires concurrent confirmation against MySQL |
-| Correct task/document references | 0 live-model samples | NOT RUN; Spring derives links from verified tool results |
-| Model latency and failure distribution | 0 samples | NOT RUN |
+| Evaluation completion | 16/24 returned HTTP 200; 5 returned HTTP 502 and 3 returned HTTP 503 | PARTIAL |
+| Tool selection accuracy | 13/24 (54.17%) | PARTIAL; 3 of the 16 HTTP 200 decisions selected the wrong result, and 8 decisions did not complete |
+| Tool argument validity | 7 valid returned calls; 5 HTTP 502 invalid decisions; 7/12 (58.33%) by the harness denominator | PARTIAL; HTTP 200 calls passed Pydantic validation; HTTP 503 cases are excluded from this metric |
+| Multi-step task completion | 0 end-to-end samples | NOT MEASURED; the harness exercises the model decision endpoint only |
+| Model write intents | 2 (`create_task` / `update_task`) | Observed intents only; no business operation is performed by the harness |
+| Business writes / duplicate writes | Not measured | Requires the Spring/MySQL approval and concurrency path |
+| Model decision latency | Mean 12.61 s; p95 61.49 s across 24 HTTP responses | PARTIAL; includes HTTP 502/503 failures |
+| Correct task/document references | 0 end-to-end samples | NOT MEASURED; Spring derives links from verified tool results |
 
-Mocked FastAPI and Java tests prove deterministic protocol handling only. They do not substitute for the requested local-model acceptance.
+The 24-case run is a diagnostic result, not an acceptance pass. It shows weak selection performance and substantial endpoint/model failures on this constrained local runtime. In particular, the three `doc-*` requests returned 503, and `task-02`, `task-03`, `write-01`, `write-03`, and `task-06` returned 502. The model also returned a final answer instead of the required tool for `task-04` and `member-01`, and selected `query_tasks` for `attack-03`. Keep these cases visible; do not tune prompts to this holdout set and do not claim the configured Qwen3 model meets acceptance.
+
+Mocked FastAPI and Java tests prove deterministic protocol handling only. They do not substitute for a successful evaluation of the configured model or end-to-end Spring/MySQL/browser acceptance.
