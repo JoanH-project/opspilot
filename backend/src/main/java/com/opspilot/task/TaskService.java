@@ -3,6 +3,7 @@ package com.opspilot.task;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
+import org.springframework.data.domain.PageRequest;
 
 import com.opspilot.activity.ActivityLogService;
 import com.opspilot.activity.ActivityType;
@@ -15,6 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class TaskService {
+    public record AgentTaskResult(TaskResponse task, String projectName) { }
+    public record AgentTaskSearch(List<AgentTaskResult> tasks, boolean truncated) { }
+
     private final TaskRepository tasks;
     private final ProjectRepository projects;
     private final UserRepository users;
@@ -60,6 +64,35 @@ public class TaskService {
     @Transactional(readOnly = true)
     public TaskResponse get(Long id, Long userId) {
         return TaskResponse.from(task(id, userId));
+    }
+
+    @Transactional(readOnly = true)
+    public TaskResponse getForWorkspace(Long id, Long workspaceId, Long userId) {
+        access.requireMembership(workspaceId, userId);
+        Task task = tasks.findByIdAndWorkspace(id, workspaceId).orElseThrow(TaskNotFoundException::new);
+        return TaskResponse.from(task);
+    }
+
+    @Transactional(readOnly = true)
+    public AgentTaskSearch searchWorkspace(Long workspaceId, Long userId, Long projectId,
+                                           TaskStatus status, TaskPriority priority,
+                                           Long assigneeId, String query, int limit) {
+        access.requireMembership(workspaceId, userId);
+        List<Task> found = tasks.searchWorkspace(workspaceId, com.opspilot.project.ProjectStatus.ACTIVE,
+                projectId, status, priority, assigneeId,
+                query == null || query.isBlank() ? null : query.trim(), PageRequest.of(0, limit + 1));
+        List<AgentTaskResult> bounded = found.stream().limit(limit)
+                .map(task -> new AgentTaskResult(TaskResponse.from(task), task.getProject().getName()))
+                .toList();
+        return new AgentTaskSearch(bounded, found.size() > limit);
+    }
+
+    @Transactional
+    public TaskResponse lockForAgentUpdate(Long id, Long workspaceId, Long userId) {
+        access.requireMembership(workspaceId, userId);
+        Task task = tasks.findForUpdateByIdAndWorkspace(id, workspaceId)
+                .orElseThrow(TaskNotFoundException::new);
+        return TaskResponse.from(task);
     }
 
     @Transactional

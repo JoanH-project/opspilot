@@ -3,12 +3,19 @@ from __future__ import annotations
 import hmac
 from functools import lru_cache
 
+import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.agent import (
+    AgentDecision,
+    AgentDecisionRequest,
+    AgentModelInvalid,
+    AgentModelUnavailable,
+    decide,
+)
 from app.chunking import MarkdownChunker
-from app.embedding import E5Embeddings
 from app.models import (
     AnswerRequest,
     AnswerResponse,
@@ -24,6 +31,8 @@ from app.vector_store import QdrantVectorStore
 
 @lru_cache
 def create_knowledge_service() -> KnowledgeService:
+    from app.embedding import E5Embeddings
+
     settings = get_settings()
     embeddings = E5Embeddings(
         model_id=settings.embedding_model,
@@ -35,7 +44,9 @@ def create_knowledge_service() -> KnowledgeService:
 
 
 def create_app(
-    settings: Settings | None = None, service: KnowledgeService | None = None
+    settings: Settings | None = None,
+    service: KnowledgeService | None = None,
+    agent_http: httpx.AsyncClient | None = None,
 ) -> FastAPI:
     configured = settings or get_settings()
     app = FastAPI(title="OpsPilot private knowledge service", docs_url=None, redoc_url=None)
@@ -114,6 +125,19 @@ def create_app(
             raise HTTPException(status_code=503, detail="Local answer model unavailable") from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="Invalid answer request") from exc
+
+    @app.post(
+        "/internal/v1/agent/decide",
+        response_model=AgentDecision,
+        dependencies=[Depends(require_internal_token)],
+    )
+    async def agent_decide(request: AgentDecisionRequest) -> AgentDecision:
+        try:
+            return await decide(request, configured, agent_http)
+        except AgentModelUnavailable as exc:
+            raise HTTPException(status_code=503, detail="Local agent model unavailable") from exc
+        except AgentModelInvalid as exc:
+            raise HTTPException(status_code=502, detail="Local agent response invalid") from exc
 
     return app
 

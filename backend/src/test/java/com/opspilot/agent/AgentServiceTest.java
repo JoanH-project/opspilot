@@ -1,0 +1,112 @@
+package com.opspilot.agent;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.opspilot.workspace.WorkspaceAccessService;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class AgentServiceTest {
+    private final AgentAiClient ai = mock(AgentAiClient.class);
+    private final AgentToolService tools = mock(AgentToolService.class);
+    private final WorkspaceAccessService access = mock(WorkspaceAccessService.class);
+    private final AgentService service = new AgentService(
+            ai, tools, new ObjectMapper(), new SimpleMeterRegistry(), access);
+
+    @BeforeEach
+    void allowWorkspaceMember() {
+        when(access.requireMembership(7L, 9L)).thenReturn(null);
+    }
+
+    @Test
+    void usesModelSelectedReadToolThenReturnsModelAnswerAndVerifiedReference() {
+        when(ai.decide(any())).thenReturn(
+                new AgentAiClient.DecisionResponse("TOOL_CALLS", "", List.of(
+                        new AgentAiClient.ToolCall("call_1", "search_documents", Map.of("query", "runbook")))),
+                new AgentAiClient.DecisionResponse("FINAL", "The runbook says to page on-call.", null));
+        when(tools.execute("search_documents", Map.of("query", "runbook"), 7L, 9L,
+                "6b4a44a8-7731-471b-8d0a-e47740a901aa"))
+                .thenReturn(AgentToolOutcome.result(Map.of("results", List.of(Map.of(
+                        "documentId", 42L, "title", "Runbook", "excerpt", "Page on-call.",
+                        "href", "/app/7/documents/42"))), "Found 1 current document passage(s)"));
+
+        AgentChatResponse response = service.chat(7L, 9L, request("6b4a44a8-7731-471b-8d0a-e47740a901aa", "Find the runbook"));
+
+        assertEquals("ANSWERED", response.status());
+        assertEquals("The runbook says to page on-call.", response.answer());
+        assertEquals("DOCUMENT", response.references().getFirst().type());
+        assertEquals(42L, response.references().getFirst().id());
+        assertEquals("/app/7/documents/42", response.references().getFirst().href());
+        assertEquals("search_documents", response.tools().getFirst().tool());
+        verify(access).requireMembership(7L, 9L);
+    }
+
+    @Test
+    void returnsPendingPreviewWithoutMakingAnotherModelCall() {
+        String turnId = "6b4a44a8-7731-471b-8d0a-e47740a901aa";
+        AgentActionPreview preview = new AgentActionPreview(UUID.randomUUID().toString(), "CREATE_TASK",
+                "Create task", "Launch", 4L, null, "Review checklist", Map.of(),
+                Instant.parse("2026-12-08T07:00:00Z"));
+        when(ai.decide(any())).thenReturn(new AgentAiClient.DecisionResponse("TOOL_CALLS", "", List.of(
+                new AgentAiClient.ToolCall("call_1", "create_task", Map.of(
+                        "projectName", "Launch", "title", "Review checklist")))));
+        when(tools.execute("create_task", Map.of("projectName", "Launch", "title", "Review checklist"),
+                7L, 9L, turnId)).thenReturn(AgentToolOutcome.pending(preview));
+
+        AgentChatResponse response = service.chat(7L, 9L, request(turnId, "Create a task"));
+
+        assertEquals("PENDING_CONFIRMATION", response.status());
+        assertEquals(preview, response.pendingAction());
+        assertEquals("Review the proposed change below. Nothing has been written yet.", response.answer());
+        verify(ai, times(1)).decide(any());
+    }
+
+    @Test
+    void modelTextAloneCannotExecuteOrAuthorizeAWrite() {
+        when(ai.decide(any())).thenReturn(
+                new AgentAiClient.DecisionResponse("FINAL", "The task has been created.", null));
+
+        AgentChatResponse response = service.chat(7L, 9L,
+                request(UUID.randomUUID().toString(), "Create a task to review the backup procedure"));
+
+        assertEquals("ANSWERED", response.status());
+        verify(tools, never()).execute(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void rejectsUnknownModelToolBeforeCallingBusinessToolService() {
+        when(ai.decide(any())).thenReturn(new AgentAiClient.DecisionResponse("TOOL_CALLS", "", List.of(
+                new AgentAiClient.ToolCall("call_1", "run_sql", Map.of("query", "select *")))));
+
+        assertThrows(AgentInvalidToolException.class,
+                () -> service.chat(7L, 9L, request(UUID.randomUUID().toString(), "Run a query")));
+
+        verify(tools, never()).execute(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void refusesBlankModelAnswerInsteadOfClaimingSuccess() {
+        when(ai.decide(any())).thenReturn(new AgentAiClient.DecisionResponse("FINAL", " ", null));
+
+        assertThrows(AgentAiUnavailableException.class,
+                () -> service.chat(7L, 9L, request(UUID.randomUUID().toString(), "Hello")));
+    }
+
+    private static AgentChatRequest request(String turnId, String message) {
+        return new AgentChatRequest(turnId, List.of(), message);
+    }
+}

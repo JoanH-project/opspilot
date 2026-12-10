@@ -1,6 +1,7 @@
 package com.opspilot.workspace;
 
 import java.util.List;
+import org.springframework.data.domain.PageRequest;
 
 import com.opspilot.activity.ActivityLogService;
 import com.opspilot.activity.ActivityType;
@@ -12,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class WorkspaceService {
+    public record AgentMemberSearch(List<WorkspaceMemberResponse> members, boolean truncated) { }
+
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceMemberRepository memberRepository;
     private final UserRepository userRepository;
@@ -65,5 +68,22 @@ public class WorkspaceService {
         workspaceAccess.requireMembership(workspaceId, currentUserId);
         return memberRepository.findByWorkspace_IdOrderByJoinedAtAsc(workspaceId).stream()
                 .map(WorkspaceMemberResponse::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public AgentMemberSearch searchAgentMembers(Long workspaceId, Long currentUserId,
+                                                String query, int limit) {
+        workspaceAccess.requireMembership(workspaceId, currentUserId);
+        List<WorkspaceMember> found = memberRepository.searchAgentMembers(
+                workspaceId, query.trim(), PageRequest.of(0, limit + 1));
+        return new AgentMemberSearch(found.stream().limit(limit).map(WorkspaceMemberResponse::from).toList(),
+                found.size() > limit);
+    }
+
+    @Transactional(readOnly = true)
+    public WorkspaceMemberResponse findAgentMember(Long workspaceId, Long currentUserId, Long memberId) {
+        workspaceAccess.requireMembership(workspaceId, currentUserId);
+        return memberRepository.findByWorkspace_IdAndUser_Id(workspaceId, memberId)
+                .map(WorkspaceMemberResponse::from).orElse(null);
     }
 }
