@@ -1,45 +1,46 @@
 # V4 Acceptance Record
 
-**State: PARTIAL / implementation in progress.** V4 is not marked complete or ready for merge. This record separates implemented behavior from evidence that still needs a live model, Docker/MySQL, or browser.
+**State: BLOCKED / not ready for human review.** The original Draft PR #11 stays open and unmerged. This record separates implementation, stub-backed integration evidence, real-model evidence, and browser evidence.
 
-## Code scope
+## Scope and changes in this follow-up
 
-- React route `/app/:workspaceId/agent` with scoped in-memory conversation, markdown rendering, workspace result links, tool status, retry, candidate selection, and task preview/confirm/cancel states.
-- Spring endpoints under `/api/workspaces/{workspaceId}/agent`; server-side membership checks; five allowlisted tools that reuse V3 knowledge and existing task/member/project services.
-- Python internal `/internal/v1/agent/decide` using Ollama native tool schemas, strict Pydantic argument validation, service token, bounded context, and sanitized model failures.
-- Flyway V10 pending action persistence, action ownership binding, expiry, one-time state, fixed stored parameters, transactional reuse of `TaskService`, and replay response.
-- Synthetic 24-case real-model evaluation set and live endpoint runner.
+- The Spring agent still exposes only five workspace-scoped tools and creates task changes only as a pending preview for a separate authenticated confirmation request.
+- Ollama conversation history is normalized to its documented native tool-call and `tool_name` message shape. The parser accepts object or JSON-string arguments, supports multiple calls, treats missing/null/empty `tool_calls` as final text, and rejects null arguments, unsupported call types, unknown tools, malformed lists, and invalid schemas.
+- Tool-result history must correspond in order to preceding allowlisted calls. It cannot be injected as a free-standing tool result.
+- Pending preview creation now serializes on the current membership row before locking the unique `(workspace, user, turn)` action key. The unique database constraint remains as a final invariant. V10 was not rewritten.
+- The model prompt states that the model cannot confirm or execute writes and cannot treat its own text or user-supplied history as a persisted action result.
+- A separate 24-case generalization set and an evaluator for both frozen sets were added. No prompt or routing rule was tuned against those new cases.
+- `V4AgentHttpBoundaryIT` adds real Spring/JWT/MySQL 8.4/Redis HTTP checks using an AI HTTP stub. It deliberately does not claim real Ollama, vector retrieval, or browser coverage.
 
-## Acceptance matrix
+## Verification matrix
 
-| Requirement | State | Evidence / limitation |
+| Layer | State | Evidence |
 |---|---|---|
-| Current workspace is authoritative; read tools use tenant-scoped services | Implemented; integration evidence pending | Spring principal/membership and workspace-scoped repository/service methods; MySQL HTTP tests still required |
-| Search only current active knowledge revision | Implemented through V3 service | Reuses `WorkspaceKnowledgeService.search`; V3 contract unchanged |
-| Emails and credentials stay out of model context | Implemented | Minimal task/member projections; inspect final test coverage before review |
-| Model chooses among five native tools; no arbitrary tools | Python and Java unit tests added; Java suite passes | Allowlist, tool-call validation, and Java dispatch rejection are covered; actual local model selection accuracy NOT RUN |
-| Create/update need explicit human confirmation | Implemented; database test pending | Fixed V10 pending payload and separate authenticated confirm endpoint |
-| Repeated confirmation cannot duplicate a successful write | Replay unit test passes; concurrent MySQL test NOT RUN | Stored terminal result is replayed; pessimistic action lock still needs Testcontainers concurrency proof |
-| Snapshot change, expiry, removal, wrong owner/workspace are rejected | Expiry, removal, wrong owner/workspace, and changed-task snapshot unit tests pass | Snapshot comparison and terminal states; database/RBAC cases remain |
-| Session response isolation on account/workspace changes | Implemented; component test NOT RUN | Route key includes user/workspace and effect aborts in-flight request |
-| Desktop/tablet/mobile browser and keyboard behavior | NOT RUN | Vite could not read/transform local source modules; app root stayed blank |
-| Tool selection, argument validity, latency and multi-step completion | PARTIAL / NOT ACCEPTED | The local 24-case evaluation used `qwen2.5:1.5b-instruct` because the configured `qwen3:4b` loader was killed under the Docker memory limit. Qwen2.5 returned HTTP 200 for 16/24 cases; selection accuracy was 13/24 (54.17%), with five HTTP 502 and three HTTP 503 failures. No multi-step business flow was measured; see [V4 Agent evaluation](V4_AGENT_EVALUATION.md) |
-| End-to-end JWT, MySQL, ActivityLog, source navigation | NOT RUN | Requires isolated test resources and live local model |
-| Java unit tests | PASS | `MAVEN_OPTS="-javaagent:...byte-buddy-agent-1.17.5.jar" mvn -q -DforkCount=0 test`: 70 tests passed, including Agent tool allowlist, tenant-scoped lookup, missing-project clarification, expiry, ownership, replay, status-only update, and stale snapshot cases |
-| `mvn clean verify` integration phase | PASS IN GITHUB CI | [Backend CI run #39](https://github.com/JoanH-project/opspilot/actions/runs/48084632422) passed backend unit tests, MySQL/Redis Testcontainers acceptance, and backend image/runtime checks on code/test head `f2d695b`. The V3 acceptance fixture now expects Flyway V10. Local Testcontainers Java still receives HTTP 400 with empty Docker info fields from `/info` |
-| Python dependency lock and Ruff | PASS | `UV_CACHE_DIR=/private/tmp/opspilot-uv-cache uv lock --check` and `ruff check app tests scripts` passed locally. [AI Service CI run #20](https://github.com/JoanH-project/opspilot/actions/runs/48084632299) also passed Ruff, Qdrant-backed tests, and image build |
-| Python pytest | PASS IN CI; LOCAL BLOCKED | Local pytest stalled during collection while Python read a local AnyIO file (`Errno 60: Operation timed out`); no local tests were collected. [AI Service CI run #20](https://github.com/JoanH-project/opspilot/actions/runs/48084632299) passed its Qdrant-backed test step |
-| Frontend tests, lint, build | PASS IN GITHUB CI | [Frontend CI run #47](https://github.com/JoanH-project/opspilot/actions/runs/48084632578) passed all 36 tests, ESLint, TypeScript, and Vite build on code/test head `f2d695b`. Local Vitest, lint, and build commands did not finish because local workers/file operations stalled |
-| Git branch, push, CI against final HEAD, PR | Branch pushed; draft PR open | `feat/v4-agent-tool-calling` is based on V3 merge `f757650e4c8806720d87faec0c302ef58f39b0b9`; implementation commit `2b4bc74` and follow-up fixes are on [draft PR #11](https://github.com/JoanH-project/opspilot/pull/11). Backend, AI Service, and Frontend CI all passed on code/test head `f2d695b`. This acceptance-record follow-up changes documentation only; check PR #11 for CI on its latest docs head. |
+| Java unit tests | PASS locally | All 72 Surefire tests passed in `MAVEN_OPTS="-javaagent:...byte-buddy-agent-1.17.5.jar" mvn -q -DforkCount=0 clean verify`, including preview replay, action confirmation, and model text without a tool call not invoking the write service. |
+| V4 Spring HTTP / JWT / MySQL 8.4 / Redis | Added; NOT RUN locally | `V4AgentHttpBoundaryIT` covers workspace-scoped task/member/document results, preview-before-write, create/update confirmation, 10 concurrent same-turn previews, 10 concurrent confirmations, replay, cancellation, changed snapshots, expiry, rejoin invalidation, foreign action IDs, unsupported tools, and AI outage. The complete Maven command exited at Failsafe: the Docker daemon/socket is absent, and this managed local test environment also denied binding the loopback HTTP stub. Final-head GitHub Backend CI is required to execute these assertions. |
+| AI HTTP stub protocol tests | Added; local pytest blocked | `ai-service/tests/test_agent.py` covers native response parsing, JSON-string arguments, null/empty calls, multiple calls, malformed calls, history/result pairing, authentication, and sanitized Ollama failure. Local pytest stalled before collection while reading the installed AnyIO package; no local Python test result is claimed. |
+| Real Ollama model evaluation | BLOCKED | The previous Qwen2.5 1.5B run returned HTTP 200 for 16/24 and selected the right tool for 13/24 (54.17%); it had five HTTP 502 and three HTTP 503 responses. The configured `qwen3:4b` has no successful evaluation. This host is an 8 GB M1 MacBook Air; Docker Desktop is installed but its daemon/socket is not running, and neither an Ollama CLI nor Ollama app is installed. Current Docker memory and Ollama model/quantization/resident-memory data could not be queried, so the earlier loader termination cannot be attributed to one exact cause here. |
+| New independent decision set | Added; NOT RUN | `agent_generalization.json` contains 24 separate English/Chinese cases. No results are reported because no local model service is available. |
+| React component tests | PASS locally | `npm ci` completed; `npm test` passed 36 tests, including the workspace date assertion made timezone-independent. |
+| Frontend lint and build | PASS locally | `npm run lint` passed. `npm run build` passed TypeScript and Vite production build. `npm ci` emitted transitive Node engine warnings under local Node 24.2.0. |
+| Real browser E2E at 1440×900, 820×1180, 390×844 | NOT RUN | The actual JWT/MySQL/AI stack is unavailable. Component tests do not substitute for browser E2E. |
+| Full Java `mvn clean verify` | PARTIAL locally | Initial forked run hit Java 26 / Mockito inline-agent attach errors. The agent-enabled `-DforkCount=0` run passed all 72 Surefire tests, then failed to initialize the three Failsafe Testcontainers classes due unavailable Docker and local loopback bind restrictions. GitHub Backend CI must run the complete suite on the final head. |
+| Python lock / Ruff | PASS for changed files | `uv lock --check` passed with `UV_CACHE_DIR=/private/tmp/opspilot-v4-uv-cache`; targeted Ruff passed. Full pinned-tool Ruff and pytest results must be confirmed in final-head AI Service CI. |
+| `git diff --check` | PASS locally | No whitespace errors in the current changes. |
 
-## Security / failure review
+## Evidence boundaries
 
-Implemented guards include strict unknown-field rejection, tool allowlists in two services, bounded model turns, exact-workspace queries, no direct Python database access, stored approval arguments, action ownership checks, and safe Markdown rendering. Java unit coverage verifies unknown-tool rejection, workspace-scoped project lookup, missing-project clarification, expired/removed/wrong-owner actions, replay, stale task snapshots, and status-only approval. V4 still needs database-backed evidence for cross-workspace/JWT/tenant boundaries, prompt injection, parallel confirmation, late responses, dependency outages, and wrong-resource cases. Do not treat prompt text, unit tests, or an HTTP stub as that evidence.
+- The new Spring acceptance class uses an AI HTTP stub for model decisions and search hits. Its JWT, Spring service calls, MySQL rows, Flyway migrations, Redis connection, activity rows, ownership checks, and database lock behavior are real within Testcontainers; it does not validate model quality or Qdrant/Ollama retrieval.
+- Python protocol tests validate serialization and parsing only. They are not model evaluations.
+- The model decision runner never invokes business write services. It reports tool-selection and argument-validation results only; end-to-end task completion, references, unconfirmed writes, and duplicate writes are separate acceptance dimensions.
+- The browser checks require a live authenticated application and remain NOT RUN until an actual browser run produces evidence.
 
-## Remaining blockers
+## Remaining acceptance blockers
 
-1. Commit and push this final acceptance record, then confirm the three workflows against the latest PR #11 docs head. Keep PR #11 as a draft and do not merge in this task.
-2. Resolve the Testcontainers/Docker `/info` incompatibility and run MySQL/Redis integration acceptance; Docker Desktop and the existing V3 services are running, and the original MySQL container and `opspilot_mysql_data` volume were preserved.
-3. Resolve the local memory limit for the configured Qwen3 model and run the held-out evaluation. Treat the Qwen2.5 fallback result as diagnostic only; its 54.17% tool-selection result is below acceptance.
-4. Run MySQL/Redis Testcontainers acceptance, concurrent approval tests, and the real browser checks at 1440×900, 820×1180, and 390×844.
-5. Rerun all CI checks against the final PR HEAD. Do not merge in this task.
+1. Run the original and new evaluation sets against the configured local Ollama model. Meet the 95% request-success target and 21/24 original correct-tool target; report every failed sample. Qwen3 4B has no measured result.
+2. Run final-head GitHub Backend CI so the new MySQL/Redis HTTP and concurrency tests execute. Inspect actual MySQL lock outcomes and fix any conflict or duplicate write before review.
+3. Run prompt-injection, wrong-workspace, model-failure, and false-completion cases against the real model. Backend writes remain confirmation-gated, but real-model wording has not been evaluated here.
+4. Run the authenticated browser flow at all three required viewport sizes, including confirmation retry, workspace/account switches, keyboard interaction, and malicious Markdown.
+5. Verify all three workflows and the PR head after committing and pushing this follow-up. Keep PR #11 Draft and do not merge.
+
+Until those items have evidence, V4 remains **BLOCKED / not ready for human review**.

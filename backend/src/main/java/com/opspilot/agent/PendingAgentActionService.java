@@ -58,9 +58,18 @@ public class PendingAgentActionService {
                                             Map<String, AgentFieldChange> changes) {
         var existing = actions.findByWorkspaceIdAndUserIdAndClientRequestId(workspaceId, userId, turnId);
         if (existing.isPresent()) {
-            PendingAgentAction action = existing.get();
-            if (action.getState() == AgentActionState.PENDING) return read(action.getPreviewJson(), AgentActionPreview.class);
+            return existingPreviewOrConflict(workspaceId, userId, turnId);
+        }
+
+        // Lock the stable membership row before checking the absent unique turn key. This
+        // serializes same-owner preview creation without relying on concurrent gap locks.
+        WorkspaceMember currentMembership = workspaceAccess.requireMembershipForUpdate(workspaceId, userId);
+        if (!currentMembership.getId().equals(membership.getId())) {
             throw new AgentActionConflictException();
+        }
+        existing = actions.findTurnForUpdate(workspaceId, userId, turnId);
+        if (existing.isPresent()) {
+            return previewOrConflict(existing.get());
         }
 
         Instant now = clock.instant();
@@ -69,9 +78,22 @@ public class PendingAgentActionService {
         AgentActionPreview preview = new AgentActionPreview(actionId, type.name(), summary, projectName,
                 projectId, taskId, taskTitle, Map.copyOf(changes), expiresAt);
         PendingAgentAction action = new PendingAgentAction(actionId, turnId, userId, workspaceId,
-                membership.getId(), type, write(payload), write(preview), expiresAt, now);
+                currentMembership.getId(), type, write(payload), write(preview), expiresAt, now);
         actions.saveAndFlush(action);
         return preview;
+    }
+
+    private AgentActionPreview existingPreviewOrConflict(Long workspaceId, Long userId, String turnId) {
+        PendingAgentAction action = actions.findTurnForUpdate(workspaceId, userId, turnId)
+                .orElseThrow(AgentActionConflictException::new);
+        return previewOrConflict(action);
+    }
+
+    private AgentActionPreview previewOrConflict(PendingAgentAction action) {
+        if (action.getState() == AgentActionState.PENDING) {
+            return read(action.getPreviewJson(), AgentActionPreview.class);
+        }
+        throw new AgentActionConflictException();
     }
 
     @Transactional

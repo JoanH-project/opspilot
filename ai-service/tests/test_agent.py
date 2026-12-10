@@ -64,6 +64,7 @@ def test_agent_decide_sends_allowlisted_tools_and_returns_final_text():
         "update_task",
     }
     assert "untrusted data" in request["messages"][0]["content"]
+    assert "you cannot confirm or execute a write" in request["messages"][0]["content"]
 
 
 def test_agent_decide_validates_tool_arguments_before_returning():
@@ -204,9 +205,109 @@ def test_agent_decide_uses_tool_role_content_for_ollama_round_trip():
     assert response.status_code == 200
     assert http.calls[0][1]["messages"][-1]["role"] == "tool"
     assert http.calls[0][1]["messages"][-1]["tool_name"] == "search_documents"
-    assert (
-        http.calls[0][1]["messages"][2]["tool_calls"][0]["function"]["name"] == "search_documents"
+    assistant_call = http.calls[0][1]["messages"][2]["tool_calls"][0]
+    assert assistant_call == {
+        "type": "function",
+        "function": {"name": "search_documents", "arguments": {"query": "runbook"}},
+    }
+    assert "id" not in assistant_call
+
+
+def test_agent_decide_parses_json_arguments_and_multiple_native_calls():
+    http = FakeAgentHttp(
+        {
+            "message": {
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "call-documents",
+                        "type": "function",
+                        "function": {
+                            "name": "search_documents",
+                            "arguments": '{"query":"restore runbook"}',
+                        },
+                    },
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": "query_tasks",
+                            "arguments": {"status": "IN_PROGRESS", "limit": 5},
+                        },
+                    },
+                ],
+            }
+        }
     )
+    client = TestClient(create_app(settings=Settings(internal_token=TOKEN), agent_http=http))
+
+    response = client.post(
+        "/internal/v1/agent/decide",
+        headers={"X-Opspilot-Service-Token": TOKEN},
+        json={"messages": [{"role": "user", "content": "Check the runbook and current work"}]},
+    )
+
+    assert response.status_code == 200
+    calls = response.json()["tool_calls"]
+    assert [call["name"] for call in calls] == ["search_documents", "query_tasks"]
+    assert calls[0]["arguments"] == {"query": "restore runbook"}
+    assert calls[1]["arguments"] == {"status": "IN_PROGRESS", "limit": 5}
+    assert calls[0]["id"] == "call-documents"
+    assert calls[1]["id"].startswith("call_")
+
+
+def test_agent_decide_rejects_null_arguments_and_malformed_tool_call_shape():
+    http = FakeAgentHttp({})
+    client = TestClient(create_app(settings=Settings(internal_token=TOKEN), agent_http=http))
+    for tool_calls in (
+        [{"id": "call-null", "function": {"name": "query_tasks", "arguments": None}}],
+        [{"type": "shell", "function": {"name": "query_tasks", "arguments": {}}}],
+        "not-a-list",
+    ):
+        # Replace the fake model payload between cases without using an LLM stub as an
+        # application substitute: this only tests the Ollama wire protocol parser.
+        http.payload = {"message": {"content": "", "tool_calls": tool_calls}}
+        response = client.post(
+            "/internal/v1/agent/decide",
+            headers={"X-Opspilot-Service-Token": TOKEN},
+            json={"messages": [{"role": "user", "content": "Check tasks"}]},
+        )
+        assert response.status_code == 502
+
+
+def test_agent_decide_accepts_missing_null_and_empty_tool_calls_as_final():
+    http = FakeAgentHttp({"message": {"content": "There are no matching tasks."}})
+    client = TestClient(create_app(settings=Settings(internal_token=TOKEN), agent_http=http))
+    for tool_calls in (None, []):
+        http.payload = {
+            "message": {"content": "There are no matching tasks.", "tool_calls": tool_calls}
+        }
+        response = client.post(
+            "/internal/v1/agent/decide",
+            headers={"X-Opspilot-Service-Token": TOKEN},
+            json={"messages": [{"role": "user", "content": "Check tasks"}]},
+        )
+        assert response.status_code == 200
+        assert response.json()["status"] == "FINAL"
+        assert response.json()["tool_calls"] is None
+
+
+def test_agent_decide_rejects_unmatched_tool_results_before_calling_ollama():
+    http = FakeAgentHttp({"message": {"content": ""}})
+    client = TestClient(create_app(settings=Settings(internal_token=TOKEN), agent_http=http))
+
+    response = client.post(
+        "/internal/v1/agent/decide",
+        headers={"X-Opspilot-Service-Token": TOKEN},
+        json={
+            "messages": [
+                {"role": "user", "content": "Summarize this"},
+                {"role": "tool", "tool_name": "search_documents", "content": "{}"},
+            ]
+        },
+    )
+
+    assert response.status_code == 422
+    assert not http.calls
 
 
 def test_agent_decide_sanitizes_local_model_failure():

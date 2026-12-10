@@ -1,10 +1,10 @@
 # OpsPilot — Project Roadmap & Team Guide
 
-> **Updated:** 2026-12-08
-> **Current Milestone:** V4 Agent / Tool Calling — implementation in progress
-> **Overall Progress:** V1–V3 are merged into `main`; V3 merge commit is `f757650e4c8806720d87faec0c302ef58f39b0b9`. PR #10 is closed by merge. V4 implementation, verification, documentation, and reviewable PR delivery are in progress.
+> **Updated:** 2026-12-11
+> **Current Milestone:** V4 Agent / Tool Calling — final acceptance blocked
+> **Overall Progress:** V1–V3 are merged into `main`; V3 merge commit is `f757650e4c8806720d87faec0c302ef58f39b0b9`. V4 implementation is on draft PR #11; real-model and browser acceptance remain incomplete.
 > **Current Sprint:** V4 workspace-scoped Agent with confirmed task writes
-> **Next Major Milestone:** Finish V4 evidence and open a reviewable PR; do not merge without owner review
+> **Next Major Milestone:** Complete V4 real-model, MySQL concurrency, security, and browser evidence on PR #11; do not merge without owner review
 
 ## 1. Project goal
 
@@ -174,7 +174,7 @@ No queue, async job, SSE, broad caching, Kubernetes, cloud service, or AI behavi
 
 ### V4 — Agent
 
-**Status: in progress.** V4 adds five allowlisted workspace tools, a local-model decision endpoint, and persisted previews for confirmed task writes. See [docs/V4_ACCEPTANCE.md](docs/V4_ACCEPTANCE.md); do not mark complete until local model, database concurrency, browser, security, and PR evidence are recorded.
+**Status: BLOCKED / not ready for human review.** V4 adds five allowlisted workspace tools, a local-model decision endpoint, and persisted previews for confirmed task writes. The original 24-case fallback-model result remains below target, the configured model has not been evaluated, and live browser/security checks are incomplete. See [docs/V4_ACCEPTANCE.md](docs/V4_ACCEPTANCE.md). Continue on draft PR #11 and do not merge.
 
 Agent works through real OpsPilot business capabilities and permissions.
 

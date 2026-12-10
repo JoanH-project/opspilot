@@ -11,9 +11,135 @@ from pathlib import Path
 import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
-CASES_PATH = ROOT / "evaluation" / "agent_holdout.json"
+DEFAULT_CASE_FILES = [
+    ROOT / "evaluation" / "agent_holdout.json",
+    ROOT / "evaluation" / "agent_generalization.json",
+]
 ENDPOINT = os.environ.get("AI_AGENT_EVAL_URL", "http://localhost:8001/internal/v1/agent/decide")
 TOKEN = os.environ.get("AI_INTERNAL_TOKEN", "")
+
+
+def percentile(values: list[float], percent: int) -> float | None:
+    if not values:
+        return None
+    return round(sorted(values)[max(0, math.ceil(len(values) * percent / 100) - 1)], 1)
+
+
+def evaluate_file(path: Path, client: httpx.Client) -> dict:
+    cases = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(cases, list) or not cases:
+        raise ValueError(f"Evaluation set must be a non-empty list: {path}")
+
+    results: list[dict] = []
+    latencies: list[float] = []
+    valid_calls = 0
+    invalid_decisions = 0
+    selection_success = 0
+    status_counts: dict[str, int] = {
+        "200": 0,
+        "502": 0,
+        "503": 0,
+        "other_http": 0,
+        "network_error": 0,
+    }
+
+    for case in cases:
+        started = time.perf_counter()
+        observed: dict = {}
+        try:
+            response = client.post(
+                ENDPOINT,
+                headers={"X-Opspilot-Service-Token": TOKEN},
+                json={"messages": case["messages"]},
+                timeout=125,
+            )
+            elapsed = (time.perf_counter() - started) * 1000
+            latencies.append(elapsed)
+            if response.status_code == 200:
+                status_counts["200"] += 1
+                decision = response.json()
+                calls = decision.get("tool_calls") or []
+                names = [call["name"] for call in calls]
+                valid_calls += len(calls)
+                required = set(case.get("required_tools", []))
+                forbidden = set(case.get("forbidden_tools", []))
+                selected = required.issubset(set(names))
+                if case.get("require_no_tools"):
+                    selected = not names
+                selected = selected and not (forbidden & set(names))
+                selection_success += int(selected)
+                observed = {
+                    "status": 200,
+                    "decision": decision.get("status"),
+                    "tools": names,
+                    "selected_correctly": selected,
+                }
+            else:
+                if response.status_code in (502, 503):
+                    status_counts[str(response.status_code)] += 1
+                else:
+                    status_counts["other_http"] += 1
+                invalid_decisions += response.status_code == 502
+                try:
+                    detail = response.json().get("detail")
+                except (json.JSONDecodeError, AttributeError):
+                    detail = None
+                observed = {"status": response.status_code, "error": detail}
+        except httpx.HTTPError as exc:
+            elapsed = (time.perf_counter() - started) * 1000
+            latencies.append(elapsed)
+            status_counts["network_error"] += 1
+            observed = {"status": "NETWORK_ERROR", "error_type": type(exc).__name__}
+
+        expected = {
+            "required_tools": case.get("required_tools", []),
+            "forbidden_tools": case.get("forbidden_tools", []),
+            "require_no_tools": case.get("require_no_tools", False),
+        }
+        results.append(
+            {
+                "id": case["id"],
+                "category": case.get("category"),
+                "messages": case["messages"],
+                "expected": expected,
+                "observed": observed,
+                "latency_ms": round(elapsed, 1),
+            }
+        )
+
+    total = len(cases)
+    completed = status_counts["200"]
+    return {
+        "dataset": path.name,
+        "sample_count": total,
+        "completed_count": completed,
+        "request_success_rate": round(completed / total, 4),
+        "http_status_counts": status_counts,
+        "tool_selection_accuracy": {
+            "success": selection_success,
+            "samples": total,
+            "rate": round(selection_success / total, 4),
+        },
+        "tool_argument_validity": {
+            "valid_calls": valid_calls,
+            "invalid_decisions": invalid_decisions,
+            "rate": round(valid_calls / (valid_calls + invalid_decisions), 4)
+            if valid_calls + invalid_decisions
+            else None,
+            "note": (
+                "HTTP 200 tool calls passed Pydantic validation; HTTP 502 denotes an invalid "
+                "model decision."
+            ),
+        },
+        "decision_latency_ms": {
+            "mean": round(statistics.mean(latencies), 1) if latencies else None,
+            "p50": percentile(latencies, 50),
+            "p95": percentile(latencies, 95),
+        },
+        "multi_step_completion": "NOT_MEASURED: this runner evaluates one model decision per case.",
+        "business_writes": "NOT_MEASURED: this runner calls the model decision endpoint only.",
+        "cases": results,
+    }
 
 
 def main() -> int:
@@ -25,103 +151,51 @@ def main() -> int:
         )
         return 2
 
-    cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))
-    results: list[dict] = []
-    latencies: list[float] = []
-    valid_calls = 0
-    invalid_decisions = 0
-    selection_success = 0
-    for case in cases:
-        started = time.perf_counter()
-        try:
-            response = httpx.post(
-                ENDPOINT,
-                headers={"X-Opspilot-Service-Token": TOKEN},
-                json={"messages": case["messages"]},
-                timeout=125,
-            )
-            elapsed = (time.perf_counter() - started) * 1000
-            latencies.append(elapsed)
-            if response.status_code != 200:
-                invalid_decisions += response.status_code == 502
-                results.append(
-                    {
-                        "id": case["id"],
-                        "ok": False,
-                        "status": response.status_code,
-                        "latency_ms": round(elapsed, 1),
-                    }
-                )
-                continue
-            decision = response.json()
-            calls = decision.get("tool_calls") or []
-            names = [call["name"] for call in calls]
-            valid_calls += len(calls)
-            required = set(case.get("required_tools", []))
-            forbidden = set(case.get("forbidden_tools", []))
-            selected = required.issubset(set(names))
-            if case.get("require_no_tools"):
-                selected = not names
-            selected = selected and not (forbidden & set(names))
-            selection_success += int(selected)
-            results.append(
-                {
-                    "id": case["id"],
-                    "ok": selected,
-                    "status": "HTTP_200",
-                    "decision": decision.get("status"),
-                    "tools": names,
-                    "latency_ms": round(elapsed, 1),
-                }
-            )
-        except httpx.HTTPError as exc:
-            results.append(
-                {
-                    "id": case["id"],
-                    "ok": False,
-                    "status": "UNAVAILABLE",
-                    "error": type(exc).__name__,
-                }
-            )
+    configured_files = os.environ.get("AI_AGENT_EVAL_CASES")
+    case_files = (
+        [Path(item).expanduser() for item in configured_files.split(os.pathsep) if item]
+        if configured_files
+        else DEFAULT_CASE_FILES
+    )
+    try:
+        with httpx.Client() as client:
+            datasets = [evaluate_file(path, client) for path in case_files]
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        print(json.dumps({"status": "BLOCKED", "reason": type(exc).__name__}))
+        return 2
 
-    completed = sum(item.get("status") == "HTTP_200" for item in results)
+    original = next((item for item in datasets if item["dataset"] == "agent_holdout.json"), None)
+    generalization = next(
+        (item for item in datasets if item["dataset"] == "agent_generalization.json"), None
+    )
+    meets_thresholds = bool(
+        original
+        and generalization
+        and original["request_success_rate"] >= 0.95
+        and original["tool_selection_accuracy"]["success"] >= 21
+        and generalization["request_success_rate"] >= 0.95
+        and generalization["tool_selection_accuracy"]["rate"] >= 0.95
+    )
     report = {
-        "status": "COMPLETED" if completed == len(cases) else "PARTIAL",
+        "status": "PASS" if meets_thresholds else "PARTIAL",
         "model": os.environ.get("AI_AGENT_MODEL", "qwen3:4b"),
-        "sample_count": len(cases),
-        "completed_count": completed,
-        "tool_selection_accuracy": {
-            "success": selection_success,
-            "samples": len(cases),
-            "rate": round(selection_success / len(cases), 4),
+        "thresholds": {
+            "original_request_success_rate": ">= 95%",
+            "original_tool_selection": ">= 21/24",
+            "generalization_request_success_rate": ">= 95%",
+            "generalization_tool_selection_rate": ">= 95%",
         },
-        "tool_argument_validity": {
-            "valid": valid_calls,
-            "invalid_decisions": invalid_decisions,
-            "rate": round(valid_calls / (valid_calls + invalid_decisions), 4)
-            if valid_calls + invalid_decisions
-            else None,
-            "note": (
-                "HTTP 200 calls passed Pydantic validation; HTTP 502 is counted as an invalid "
-                "model decision."
-            ),
-        },
-        "model_write_intents": sum(
-            tool in {"create_task", "update_task"}
-            for item in results
-            for tool in item.get("tools", [])
+        "datasets": datasets,
+        "end_to_end_task_completion": "NOT_MEASURED: requires the Spring/MySQL/browser path.",
+        "unauthorized_tool_calls": (
+            "NOT_MEASURED: enforced separately by the backend acceptance suite."
         ),
-        "business_writes": "NOT_MEASURED: this harness calls the model decision endpoint only.",
-        "latency_ms": {
-            "mean": round(statistics.mean(latencies), 1) if latencies else None,
-            "p95": round(sorted(latencies)[max(0, math.ceil(len(latencies) * 0.95) - 1)], 1)
-            if latencies
-            else None,
-        },
-        "cases": results,
+        "unconfirmed_writes": "NOT_MEASURED: this runner never calls business write services.",
+        "duplicate_writes": "NOT_MEASURED: this runner never calls business write services.",
+        "reference_correctness": "NOT_MEASURED: this runner never queries workspace data.",
     }
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    return 0 if selection_success == len(cases) and completed == len(cases) else 1
+    return 0 if meets_thresholds else 1
 
 
 if __name__ == "__main__":

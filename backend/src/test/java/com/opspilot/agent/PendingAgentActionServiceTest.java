@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
+import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opspilot.project.ProjectStatus;
@@ -92,6 +93,26 @@ class PendingAgentActionServiceTest {
         assertEquals("/app/7/projects/2", response.href());
         verify(access, never()).requireMembership(any(), any());
         verify(tasks, never()).create(any(), any(), any());
+    }
+
+    @Test
+    void sameTurnReusesTheLockedPendingPreview() throws Exception {
+        String turnId = "6b4a44a8-7731-471b-8d0a-e47740a901aa";
+        AgentActionPreview preview = new AgentActionPreview("pending", "CREATE_TASK", "Create task",
+                "Ops", 22L, null, "Check backup", Map.of(), NOW.plusSeconds(60));
+        PendingAgentAction action = new PendingAgentAction("pending", turnId, 4L, 7L, 3L,
+                AgentActionType.CREATE_TASK, "{}", mapper.writeValueAsString(preview),
+                NOW.plusSeconds(60), NOW);
+        when(actions.findByWorkspaceIdAndUserIdAndClientRequestId(7L, 4L, turnId))
+                .thenReturn(Optional.of(action));
+        when(actions.findTurnForUpdate(7L, 4L, turnId)).thenReturn(Optional.of(action));
+
+        AgentActionPreview replayed = service.createPending(turnId, 4L, 7L, mock(WorkspaceMember.class),
+                AgentActionType.CREATE_TASK, Map.of(), "ignored", "ignored", 22L, null,
+                "ignored", Map.of());
+
+        assertEquals(preview, replayed);
+        verify(actions, never()).saveAndFlush(any());
     }
 
     @Test

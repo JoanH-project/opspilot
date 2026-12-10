@@ -76,6 +76,18 @@ class AgentServiceTest {
     }
 
     @Test
+    void modelTextAloneCannotExecuteOrAuthorizeAWrite() {
+        when(ai.decide(any())).thenReturn(
+                new AgentAiClient.DecisionResponse("FINAL", "The task has been created.", null));
+
+        AgentChatResponse response = service.chat(7L, 9L,
+                request(UUID.randomUUID().toString(), "Create a task to review the backup procedure"));
+
+        assertEquals("ANSWERED", response.status());
+        verify(tools, never()).execute(any(), any(), any(), any(), any());
+    }
+
+    @Test
     void rejectsUnknownModelToolBeforeCallingBusinessToolService() {
         when(ai.decide(any())).thenReturn(new AgentAiClient.DecisionResponse("TOOL_CALLS", "", List.of(
                 new AgentAiClient.ToolCall("call_1", "run_sql", Map.of("query", "select *")))));
