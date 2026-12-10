@@ -29,6 +29,10 @@ The runner reports per set:
 
 Acceptance thresholds enforced by the runner are 95% successful requests for both sets, at least 21/24 correct tool selections on the original set, and at least 95% correct tool selections on the generalization set. It reports multi-step business completion, actual writes, duplicate writes, authorization failures, and citation correctness as NOT MEASURED because the decision runner cannot establish those facts.
 
+## Service verification
+
+The [AI Service CI run #23](https://github.com/JoanH-project/opspilot/actions/runs/48656764671) passed pinned Ruff, all 29 pytest cases (including Qdrant-backed coverage), and the service image build on code/test head `4d5b354`. These tests verify protocol behavior; they do not run either decision dataset through Ollama. Both model evaluation sets remain NOT RUN.
+
 ## Model and runtime record
 
 - Configured Agent model: `qwen3:4b`, using Ollama's native `/api/chat` tool schema. V3 answer generation remains `qwen2.5:1.5b-instruct`.

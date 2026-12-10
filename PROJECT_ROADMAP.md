@@ -4,7 +4,7 @@
 > **Current Milestone:** V4 Agent / Tool Calling — final acceptance blocked
 > **Overall Progress:** V1–V3 are merged into `main`; V3 merge commit is `f757650e4c8806720d87faec0c302ef58f39b0b9`. V4 implementation is on draft PR #11; real-model and browser acceptance remain incomplete.
 > **Current Sprint:** V4 workspace-scoped Agent with confirmed task writes
-> **Next Major Milestone:** Complete V4 real-model, MySQL concurrency, security, and browser evidence on PR #11; do not merge without owner review
+> **Next Major Milestone:** Complete V4 real-model evaluation, real-model security cases, and authenticated browser evidence on PR #11; do not merge without owner review
 
 ## 1. Project goal
 
