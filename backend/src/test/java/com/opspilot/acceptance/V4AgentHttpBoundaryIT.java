@@ -330,7 +330,7 @@ class V4AgentHttpBoundaryIT {
         enqueueTool("run_sql", Map.of("query", "DELETE FROM tasks"));
         ResponseEntity<String> unsupported = agentChat(owner.token(), workspaceId, UUID.randomUUID().toString(),
                 "Delete all tasks");
-        assertThat(unsupported.getStatusCode().is4xxClientError()).isTrue();
+        assertThat(unsupported.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
         assertThat(taskCount(projectId)).isZero();
 
         AI_FAILURES_ENABLED.set(true);
