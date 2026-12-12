@@ -31,7 +31,7 @@ Acceptance thresholds enforced by the runner are 95% successful requests for bot
 
 ## Service verification
 
-The earlier [AI Service CI run #24](https://github.com/JoanH-project/opspilot/actions/runs/48657469104) passed protocol tests and the image build on its then-current commit; it does not cover this follow-up commit. Locally, `UV_CACHE_DIR=/private/tmp/opspilot-uv-cache uv lock --check` and Ruff passed. Host pytest collection stalled in the installed OpenTelemetry import chain and collected 0 tests; no local pytest pass is claimed. The real FastAPI container did start and serve requests for the evaluation below. CI for the resulting PR commit must be checked after push.
+The earlier [AI Service CI run #24](https://github.com/JoanH-project/opspilot/actions/runs/48657469104) passed protocol tests and the image build on its then-current commit; the follow-up implementation commit `535b18c96a4b1719dd71fb014abd672a40f4fb61` also passed [AI Service CI #49009984456](https://github.com/JoanH-project/opspilot/actions/runs/49009984456). [Backend CI #49009984446](https://github.com/JoanH-project/opspilot/actions/runs/49009984446) and [Frontend CI #49009984458](https://github.com/JoanH-project/opspilot/actions/runs/49009984458) passed on the same implementation SHA. Locally, `UV_CACHE_DIR=/private/tmp/opspilot-uv-cache uv lock --check` and Ruff passed. Host pytest collection stalled in the installed OpenTelemetry import chain and collected 0 tests; no local pytest pass is claimed. The real FastAPI container did start and serve requests for the evaluation below.
 
 ## Model and runtime record
 

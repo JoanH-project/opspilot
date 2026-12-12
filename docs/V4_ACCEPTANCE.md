@@ -34,7 +34,7 @@
 | Browser responsive matrix | NOT COMPLETE | The real browser session exercised a desktop-sized window, but the available Edge control did not expose a reliable viewport override. Tablet 820×1180 and mobile 390×844, overflow/touch-target, logout/401/retry, delayed-response isolation, citation navigation, and cancellation were not verified against the real V4 stack. A browser refresh once produced a blank render before the live Dashboard recovered; record this as an unresolved browser reliability issue. Existing screenshots in `local-demo-preview/` are synthetic-demo artifacts and are not evidence for real-backend browser acceptance. |
 | React tests, lint, build | PASS locally | `npm test -- --run` passed 36 tests; `npm run lint` and `npm run build` passed. |
 | `git diff --check` | PASS locally | Passed after current edits; final post-commit check remains part of delivery. |
-| GitHub CI for final commit | PENDING | Backend, AI Service, and Frontend CI for the resulting commit must be checked after push. The earlier base SHA `791d26c` is not evidence for this follow-up commit. |
+| GitHub CI | PASS on implementation commit `535b18c96a4b1719dd71fb014abd672a40f4fb61` | [Backend CI #49009984446](https://github.com/JoanH-project/opspilot/actions/runs/49009984446), [AI Service CI #49009984456](https://github.com/JoanH-project/opspilot/actions/runs/49009984456), and [Frontend CI #49009984458](https://github.com/JoanH-project/opspilot/actions/runs/49009984458) all completed successfully. This verifies the implementation/evaluation commit; later acceptance-record-only updates do not change that code. |
 
 ## Full-stack execution details
 
@@ -46,7 +46,11 @@ At this update, those processes are still listening locally. The MySQL container
 
 1. No evaluated free local model meets both frozen selection thresholds and the 95% request-success threshold. Current Qwen2.5 1.5B FastAPI/Ollama scores 15/24 original and 19/24 generalization; earlier Qwen3 1.7B candidates also failed. Do not repeatedly load Qwen3 4B on the current 8 GB host without additional capacity evidence.
 2. Browser acceptance is incomplete: real responsive viewports and the full cancel/expiry/permission/error suite remain unverified. The isolated database has no sample documents, so Knowledge retrieval cannot be demonstrated there.
-3. Local Python pytest collection remains stalled on host imports; the code's latest CI result must be read from GitHub after pushing the final SHA.
+3. Local Python pytest collection remains stalled on host imports; no local pytest pass is claimed. GitHub AI Service CI passed on implementation commit `535b18c96a4b1719dd71fb014abd672a40f4fb61`.
 4. The real Ollama browser query took about 43.6 seconds. The full acceptance gate includes latency/resource performance, so this remains a usability concern even for the passing read example.
+
+## No-cost model path
+
+If the 8 GB Mac cannot host a candidate that reaches the frozen gates, keep Spring's allowlisted business tools and confirmation transaction unchanged and point the private FastAPI service at a local Ollama or llama.cpp instance on an already-available higher-memory machine on the owner's LAN. Keep the inference endpoint private; do not move workspace authorization into the model host. Run the same original and generalization JSON against that model before changing the configured default. Extra memory would allow a fairer Qwen3 4B test but does not guarantee better selection accuracy; no candidate is approved by this proposal.
 
 Keep PR #11 Draft and unmerged. Status is **`BLOCKED_FOR_MODEL_CAPACITY`**, not `READY_FOR_HUMAN_REVIEW`. V5 must not begin until the Owner reviews and approves merging V4.
