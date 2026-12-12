@@ -2,7 +2,7 @@
 
 > **Updated:** 2026-12-12
 > **Current Milestone:** V4 Agent / Tool Calling — final acceptance blocked
-> **Overall Progress:** V1–V3 are merged into `main`; V3 merge commit is `f757650e4c8806720d87faec0c302ef58f39b0b9`. V4 remains on draft PR #11. Local Ollama 1.7B quantization tests missed the acceptance thresholds, prompt-injection text safety is incomplete, and authenticated browser acceptance is outstanding. Do not start V5 before Owner's V4 review/merge.
+> **Overall Progress:** V1–V3 are merged into `main`; V3 merge commit is `f757650e4c8806720d87faec0c302ef58f39b0b9`. V4 remains on draft PR #11. Tool schemas and server-side untrusted-result handling are hardened; real FastAPI/Ollama evaluation still misses the quality thresholds, and responsive browser acceptance remains partial. Do not start V5 before Owner's V4 review/merge.
 > **Current Sprint:** V4 workspace-scoped Agent with confirmed task writes
 > **Next Major Milestone:** Complete V4 real-model evaluation, real-model security cases, and authenticated browser evidence on PR #11; do not merge without owner review
 
@@ -174,7 +174,7 @@ No queue, async job, SSE, broad caching, Kubernetes, cloud service, or AI behavi
 
 ### V4 — Agent
 
-**Status: BLOCKED / not ready for human review.** V4 adds five allowlisted workspace tools, a local-model decision endpoint, and persisted previews for confirmed task writes. Local Qwen3 1.7B Q4 achieved 18/24 correct on the original set and 15/24 on the independent generalization set; Q8 was stopped after 13 cases because quality and latency could not meet the bar. Prompt-injection text handling and authenticated browser acceptance remain incomplete. Docker Desktop was recovered by launching its existing nested GUI. Local `mvn clean verify` now passes 72 unit and 15 Testcontainers integration tests using Docker API compatibility option `-Dapi.version=1.44`; this is stub-backed model integration, not the complete real-model path. Keep PR #11 Draft, do not merge, and do not start V5 until Owner completes review and merge approval. See [docs/V4_ACCEPTANCE.md](docs/V4_ACCEPTANCE.md) and [the dated local-model report](docs/evaluation/v4-real-ollama-2026-12-12.md).
+**Status: `BLOCKED_FOR_MODEL_CAPACITY` / not ready for human review.** V4 adds five allowlisted workspace tools, a local-model decision endpoint, and persisted previews for confirmed task writes. The schema now supports workspace member listing and task due-date ranges, and Spring constructs final answers from verified execution receipts rather than model prose. The real FastAPI/Ollama Qwen2.5 1.5B run scored 15/24 on the original set and 19/24 on generalization, with 75% and 87.5% request success; prior Qwen3 1.7B Q4 scored 18/24 and 15/24, while Q8 was stopped after 13 slow cases. An authenticated React-to-Spring-to-FastAPI-to-Ollama task query and preview/confirm/replay path passed against isolated MySQL; responsive viewport and remaining browser security flows are incomplete. Docker Desktop is running and local `mvn clean verify` passes 72 unit and 17 Testcontainers integration tests. Keep PR #11 Draft, do not merge, and do not start V5 until Owner reviews and approves the V4 merge. See [docs/V4_ACCEPTANCE.md](docs/V4_ACCEPTANCE.md) and [the dated model evaluation](docs/V4_AGENT_EVALUATION.md).
 
 Agent works through real OpsPilot business capabilities and permissions.
 

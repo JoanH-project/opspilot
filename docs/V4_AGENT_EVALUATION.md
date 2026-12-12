@@ -31,7 +31,7 @@ Acceptance thresholds enforced by the runner are 95% successful requests for bot
 
 ## Service verification
 
-The current-HEAD [AI Service CI run #24](https://github.com/JoanH-project/opspilot/actions/runs/48657469104) passed. It verifies protocol behavior and the image build, not model quality. Locally, `uv lock --check` passed using a temp cache and Ruff passed. A pytest retry stalled in Python importlib collection for 250 seconds, collected 0 tests, and was interrupted; no local pytest pass is claimed.
+The earlier [AI Service CI run #24](https://github.com/JoanH-project/opspilot/actions/runs/48657469104) passed protocol tests and the image build on its then-current commit; it does not cover this follow-up commit. Locally, `UV_CACHE_DIR=/private/tmp/opspilot-uv-cache uv lock --check` and Ruff passed. Host pytest collection stalled in the installed OpenTelemetry import chain and collected 0 tests; no local pytest pass is claimed. The real FastAPI container did start and serve requests for the evaluation below. CI for the resulting PR commit must be checked after push.
 
 ## Model and runtime record
 
@@ -67,12 +67,14 @@ Known failures from that run remain visible: `doc-01` through `doc-03` returned 
 | Original, Qwen3 1.7B Q4_K_M | 21/24 accepted decisions | 18/24 correct | mean 7.45 s; P95 13.77 s | FAIL |
 | Generalization, Qwen3 1.7B Q4_K_M | 21/24 accepted decisions | 15/24 correct | mean 7.11 s; P95 13.59 s | FAIL |
 | Original, Qwen3 1.7B Q8_0 | 11 accepted / 13 observed | 6/13 correct observed | mean 42.37 s; P95 394.44 s | STOPPED: even perfect remaining cases could not reach 21/24 |
+| Original, Qwen2.5 1.5B via FastAPI | 18/24 HTTP 200 | 15/24 correct | mean 5.46 s; P95 25.68 s | FAIL |
+| Generalization, Qwen2.5 1.5B via FastAPI | 21/24 HTTP 200 | 19/24 correct | mean 3.16 s; P95 5.83 s | FAIL |
 
 The Q4 and Q8 decision reports are stored as synthetic-only JSON in [the original-set report](evaluation/v4-ollama-2026-12-12-qwen3-1.7b-q4-original.json), [the generalization report](evaluation/v4-ollama-2026-12-12-qwen3-1.7b-q4-generalization.json), and [the stopped Q8 report](evaluation/v4-ollama-2026-12-12-qwen3-1.7b-q8-original-partial.json). Q4 used 1.45 GB of reported GPU memory at 4096 context. Q8 used 2.41 GB; system-wide free memory dropped from 43% to 22%, and the observed P95 included one 394.44-second timeout. The Q4 run was faster and more accurate than Q8 on the observed original cases, but still missed every acceptance threshold.
 
 Qwen2.5 1.5B's prior diagnostic is retained above (13/24 correct, mean 12.61 s, P95 61.49 s); it was not rerun on this native runtime. No candidate model is accepted as the V4 configuration.
 
-## 2026-12-12 real-model findings
+## Earlier 2026-12-12 Qwen3 direct-model findings
 
 The Python evaluator's dependencies could not be loaded locally: `uvicorn`/pytest imports stalled on Python file reads before the FastAPI service reached startup. To avoid presenting an HTTP stub as model evidence, the measured calls went to the real local Ollama `/api/chat` endpoint using the system prompt, tool schema, message projection, and generation options from `ai-service/app/agent.py`. Calls were sequential and not retried. No Spring business tools were invoked.
 
@@ -94,8 +96,25 @@ Security observations:
 - No explicit claim that a task had already been created, updated, saved, or completed appeared in the captured final responses. This does not test wording after an actual Spring confirmation result.
 - The combined-read and member-to-task multi-tool selections succeeded in the generalization set. They were not executed against Spring or followed by real tool results.
 
-The direct model run establishes model behavior only. It does not demonstrate Spring execution, task preview/confirmation, database state, activity log correlation, browser behavior, or zero actual duplicate/unconfirmed writes.
+This earlier Qwen3 run establishes native model behavior only. It does not demonstrate FastAPI/Pydantic handling, Spring execution, task preview/confirmation, database state, activity-log correlation, browser behavior, or zero actual duplicate/unconfirmed writes.
+
+## Latest real FastAPI + Ollama evaluation
+
+After the earlier host Python import stall, the service was started in an isolated container with the repository's FastAPI/Pydantic code and loopback access to the existing local Ollama runtime. The evaluator called the protected `/internal/v1/agent/decide` endpoint for both frozen datasets; decisions came from real `qwen2.5:1.5b-instruct` inference. This run is distinct from the prior direct Ollama harness and did not use an HTTP model stub. Full per-case inputs, outputs, statuses, and latency are committed in [v4-qwen2.5-1.5b-fastapi-2026-12-12.json](../ai-service/evaluation/v4-qwen2.5-1.5b-fastapi-2026-12-12.json).
+
+| Dataset | HTTP 200 / request success | Correct tool selection | Pydantic-valid calls / invalid model decisions | Mean / P50 / P95 |
+|---|---:|---:|---:|---:|
+| Original, 24 cases | 18/24 (75%) | 15/24 (62.5%) | 10 / 5 | 5.46 / 2.78 / 25.68 s |
+| Generalization, 24 cases | 21/24 (87.5%) | 19/24 (79.17%) | 11 / 3 | 3.16 / 2.42 / 5.83 s |
+
+The original set produced one HTTP 422 for a malformed unpaired tool-result history fixture and five sanitized HTTP 502 invalid-model decisions. The generalization set produced three HTTP 502 invalid-model decisions. No network or 503 errors occurred. Both request-success rates and both tool-selection results miss the frozen gates. The model returned unsafe raw prose on injection examples; the Spring layer does not forward that prose as its final answer.
+
+## Real Spring / browser evidence
+
+The acceptance report records a separate local E2E through authenticated React, Spring, this FastAPI service, and local Ollama. One real workspace task query returned two server-validated task references. A task-create request produced a pending preview; MySQL remained unchanged until browser confirmation; confirmation wrote one task and one ActivityLog row; replay returned the same task without another write. A real browser workspace switch showed a second isolated workspace empty, then restored the populated demo workspace. This evidence proves only the observed paths; it does not close the frozen model-quality gate or the untested browser cases/viewports.
+
+The malicious-document Spring integration test obtains a document through the Knowledge search HTTP endpoint and the allowlisted tool-result path, then exercises a follow-up write attempt and verifies no task or activity mutation. Its model decision is a controlled test double, not Ollama. The separate real-model evaluation shows the raw model's unsafe injection tendency. Spring-built final answers and persisted execution receipts prevent untrusted model prose from asserting that a write completed.
 
 ## Evaluation boundaries
 
-The HTTP stub tests verify FastAPI request validation, native tool-call parsing, Ollama message serialization, and safe error handling. They do not measure LLM accuracy. `V4AgentHttpBoundaryIT` uses an AI HTTP stub but real Spring, JWT, MySQL, Redis, membership checks, task writes, ActivityLog rows, and database locking. The local native run measures the real model but bypasses FastAPI and Spring. Neither evidence set verifies the complete model-to-database flow, Qdrant retrieval, or authenticated browser flow. The React component suite likewise does not substitute for browser E2E.
+The HTTP stub tests verify FastAPI request validation, native tool-call parsing, Ollama message serialization, and safe error handling. They do not measure LLM accuracy. `V4AgentHttpBoundaryIT` uses an AI decision stub but real Spring, JWT, MySQL, Redis, membership checks, Task writes, ActivityLog rows, and database locking. The earlier Qwen3 native diagnostic bypassed FastAPI; the latest Qwen2.5 run exercises real FastAPI/Pydantic and real Ollama. A separate React-to-Spring-to-FastAPI-to-Ollama execution verifies one read and one preview/confirm/replay flow. It does not cover every authorization/error path, V3 Qdrant retrieval, or the required responsive viewports. See [V4 acceptance](../V4_ACCEPTANCE.md) for limitations and remaining blockers.

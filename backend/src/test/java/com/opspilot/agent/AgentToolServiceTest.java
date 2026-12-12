@@ -15,7 +15,6 @@ import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opspilot.knowledge.WorkspaceKnowledgeService;
-import com.opspilot.project.ProjectNotFoundException;
 import com.opspilot.project.ProjectService;
 import com.opspilot.task.TaskService;
 import com.opspilot.workspace.WorkspaceAccessService;
@@ -43,19 +42,35 @@ class AgentToolServiceTest {
 
         verify(access, times(2)).requireMembership(7L, 9L);
         verify(knowledge, never()).search(any(), any(), any());
-        verify(tasks, never()).searchWorkspace(any(), any(), any(), any(), any(), any(), any(), anyInt());
+        verify(tasks, never()).searchWorkspace(any(), any(), any(), any(), any(), any(), any(), any(), any(), anyInt());
         verify(pending, never()).createPending(any(), any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any());
     }
 
     @Test
-    void projectIdOutsideWorkspaceCannotReachTaskSearch() {
-        when(projects.getForWorkspace(88L, 7L, 9L)).thenThrow(new ProjectNotFoundException());
+    void projectResolutionAndDateRangesAreValidatedBeforeTaskSearch() {
+        when(projects.findAgentCandidates(7L, 9L, "Foreign project", 8)).thenReturn(List.of());
 
-        assertThrows(ProjectNotFoundException.class,
-                () -> service.execute("query_tasks", Map.of("projectId", 88), 7L, 9L, "turn"));
+        AgentToolOutcome missingProject = service.execute("query_tasks",
+                Map.of("projectName", "Foreign project"), 7L, 9L, "turn");
+        assertEquals("projectId", missingProject.clarification().field());
 
-        verify(tasks, never()).searchWorkspace(any(), any(), any(), any(), any(), any(), any(), anyInt());
+        assertThrows(AgentInvalidToolException.class,
+                () -> service.execute("query_tasks", Map.of(
+                        "dueDateFrom", "2026-12-22", "dueDateTo", "2026-12-15"), 7L, 9L, "turn"));
+
+        verify(tasks, never()).searchWorkspace(any(), any(), any(), any(), any(), any(), any(), any(), any(), anyInt());
+    }
+
+    @Test
+    void searchMembersWithoutQueryListsCurrentWorkspaceMembers() {
+        when(workspaces.searchAgentMembers(7L, 9L, "", 10))
+                .thenReturn(new WorkspaceService.AgentMemberSearch(List.of(), false));
+
+        AgentToolOutcome outcome = service.execute("search_members", Map.of(), 7L, 9L, "turn");
+
+        assertEquals("No matching workspace members", outcome.summary());
+        verify(workspaces).searchAgentMembers(7L, 9L, "", 10);
     }
 
     @Test

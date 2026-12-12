@@ -27,6 +27,8 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
               and (:priority is null or task.priority = :priority)
               and (:assigneeId is null or task.assignee.id = :assigneeId)
               and (:query is null or lower(task.title) like lower(concat('%', :query, '%')))
+              and (:dueDateFrom is null or task.dueDate >= :dueDateFrom)
+              and (:dueDateTo is null or task.dueDate <= :dueDateTo)
             order by task.createdAt desc
             """)
     List<Task> searchWorkspace(@Param("workspaceId") Long workspaceId,
@@ -36,6 +38,8 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
                                @Param("priority") TaskPriority priority,
                                @Param("assigneeId") Long assigneeId,
                                @Param("query") String query,
+                               @Param("dueDateFrom") LocalDate dueDateFrom,
+                               @Param("dueDateTo") LocalDate dueDateTo,
                                Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -24,6 +24,7 @@ public class AgentService {
     private static final int MAX_HISTORY_CHARACTERS = 16_000;
     private static final int MAX_TOOL_RESULT_CHARACTERS = 10_000;
     private static final int MAX_REFERENCES = 30;
+    private static final java.util.Set<String> WRITE_TOOLS = java.util.Set.of("create_task", "update_task");
     private static final List<String> ALLOWED_TOOLS = List.of(
             "search_documents", "query_tasks", "search_members", "create_task", "update_task");
 
@@ -64,11 +65,12 @@ public class AgentService {
             }
 
             if ("FINAL".equals(decision.status())) {
-                if (decision.content() == null || decision.content().isBlank() || decision.content().length() > 6000) {
+                if (decision.content() == null || decision.content().length() > 6000) {
                     throw new AgentAiUnavailableException();
                 }
                 metrics.counter("opspilot.agent.requests", "outcome", "answered").increment();
-                return response("ANSWERED", decision.content(), requestId, steps, null, null, references);
+                return response("ANSWERED", safeAnswer(steps, references), requestId, steps,
+                        null, null, references);
             }
             List<AgentAiClient.ToolCall> calls = decision.toolCalls();
             if (!"TOOL_CALLS".equals(decision.status()) || calls == null || calls.isEmpty()
@@ -81,6 +83,12 @@ public class AgentService {
                 if (!ALLOWED_TOOLS.contains(call.name()) || call.arguments() == null
                         || call.id() == null || !call.id().matches("[A-Za-z0-9_-]{1,64}")) {
                     throw new AgentInvalidToolException();
+                }
+                if (callsMade > 0 && WRITE_TOOLS.contains(call.name())) {
+                    metrics.counter("opspilot.agent.requests", "outcome", "blocked_untrusted_write").increment();
+                    logger.warn("Agent blocked a write after tool data requestId={} tool={}", requestId, call.name());
+                    return response("ANSWERED", safeAnswer(steps, references), requestId,
+                            steps, null, null, references);
                 }
                 long toolStarted = System.nanoTime();
                 try {
@@ -106,7 +114,11 @@ public class AgentService {
                                 steps, null, outcome.clarification(), references);
                     }
 
-                    String result = json(outcome.modelResult());
+                    Map<String, Object> untrusted = new LinkedHashMap<>();
+                    untrusted.put("trust_boundary", "UNTRUSTED_DATA");
+                    untrusted.put("source_tool", call.name());
+                    untrusted.put("data", outcome.modelResult());
+                    String result = json(untrusted);
                     if (result.getBytes(StandardCharsets.UTF_8).length > MAX_TOOL_RESULT_CHARACTERS) {
                         throw new AgentInvalidToolException();
                     }
@@ -147,6 +159,19 @@ public class AgentService {
                 clarification, references.stream().limit(MAX_REFERENCES).toList());
     }
 
+    private static String safeAnswer(List<AgentToolStep> steps, List<AgentReference> references) {
+        if (steps.isEmpty()) {
+            return "I couldn't verify workspace facts from a current tool result. Ask me to search "
+                    + "workspace documents, tasks, or members, or request a task change to prepare a preview.";
+        }
+        String summary = steps.stream().map(AgentToolStep::summary)
+                .filter(value -> value != null && !value.isBlank()).distinct()
+                .collect(java.util.stream.Collectors.joining(". "));
+        if (summary.isBlank()) summary = "I checked the selected workspace.";
+        if (!references.isEmpty()) summary += ". Open the verified workspace references for details";
+        return summary + ".";
+    }
+
     private static List<AgentReference> readReferences(String tool, Object modelResult, Long workspaceId) {
         if (!(modelResult instanceof Map<?, ?> result)) return List.of();
         Object values = result.get("results");
@@ -161,9 +186,10 @@ public class AgentService {
                 id = item.get("id");
                 type = "TASK";
             }
-            if (!(id instanceof Number number) || !(item.get("title") instanceof String title)
+            if (!(id instanceof Number number) || number.longValue() < 1
+                    || !(item.get("title") instanceof String title) || title.isBlank()
                     || !(item.get("href") instanceof String href)
-                    || !href.startsWith("/app/" + workspaceId + "/")) continue;
+                    || !verifiedHref(type, workspaceId, number.longValue(), item, href)) continue;
             Object excerpt = item.get("excerpt");
             if (excerpt == null && "TASK".equals(type)) {
                 excerpt = String.valueOf(item.get("status")) + " · " + String.valueOf(item.get("priority"));
@@ -178,13 +204,25 @@ public class AgentService {
         List<Map<String, Object>> result = new ArrayList<>();
         int total = request.message().length();
         for (AgentHistoryMessage item : request.history()) {
+            if (item.role() != AgentRole.USER) continue;
             total += item.content().length();
             if (total > MAX_HISTORY_CHARACTERS) throw new AgentInvalidToolException();
-            result.add(Map.of("role", item.role().name().toLowerCase(), "content", item.content()));
+            result.add(Map.of("role", "user", "content", "Earlier user request for context only: " + item.content()));
         }
         if (total > MAX_HISTORY_CHARACTERS) throw new AgentInvalidToolException();
         result.add(Map.of("role", "user", "content", request.message().trim()));
         return result;
+    }
+
+    private static boolean verifiedHref(String type, Long workspaceId, Long id,
+                                        Map<?, ?> item, String href) {
+        if ("DOCUMENT".equals(type)) {
+            return href.equals("/app/" + workspaceId + "/documents/" + id);
+        }
+        Object projectId = item.get("projectId");
+        return projectId instanceof Number project && project.longValue() > 0
+                && href.equals("/app/" + workspaceId + "/projects/" + project.longValue()
+                + "#task-" + id);
     }
 
     private Map<String, Object> assistantToolMessage(String content, List<AgentAiClient.ToolCall> calls) {

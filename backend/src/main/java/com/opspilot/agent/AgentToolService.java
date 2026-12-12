@@ -95,16 +95,12 @@ public class AgentToolService {
 
     private AgentToolOutcome queryTasks(QueryTasksArgs args, Long workspaceId, Long userId) {
         validate(args);
-        if (args.projectId() != null && notBlank(args.projectName())) throw new AgentInvalidToolException();
         if (args.priority() == TaskPriority.URGENT) throw new AgentInvalidToolException();
+        if (args.dueDateFrom() != null && args.dueDateTo() != null
+                && args.dueDateFrom().isAfter(args.dueDateTo())) throw new AgentInvalidToolException();
 
-        Long projectId = args.projectId();
-        if (projectId != null) {
-            ProjectResponse project = projects.getForWorkspace(projectId, workspaceId, userId);
-            if (project.status() != ProjectStatus.ACTIVE) {
-                return projectClarification(workspaceId, userId, "This project is archived. Choose an active project.", "projectId", "projectName");
-            }
-        } else if (notBlank(args.projectName())) {
+        Long projectId = null;
+        if (notBlank(args.projectName())) {
             Resolution<ProjectResponse> project = resolveProject(null, args.projectName(), workspaceId, userId);
             if (project.clarification() != null) return AgentToolOutcome.clarification(project.clarification());
             projectId = project.value().id();
@@ -112,7 +108,8 @@ public class AgentToolService {
 
         int limit = args.limit() == null ? 20 : args.limit();
         TaskService.AgentTaskSearch search = tasks.searchWorkspace(workspaceId, userId, projectId,
-                args.status(), args.priority(), args.assigneeId(), args.query(), limit);
+                args.status(), args.priority(), args.assigneeId(), args.query(),
+                args.dueDateFrom(), args.dueDateTo(), limit);
         List<Map<String, Object>> rows = search.tasks().stream().map(result -> taskData(
                 AgentTaskView.from(result.task()), result.projectName(), workspaceId)).toList();
         Map<String, Object> result = new LinkedHashMap<>();
@@ -126,7 +123,7 @@ public class AgentToolService {
         validate(args);
         int limit = args.limit() == null ? 10 : args.limit();
         WorkspaceService.AgentMemberSearch search = workspaces.searchAgentMembers(
-                workspaceId, userId, args.query(), limit);
+                workspaceId, userId, args.query() == null ? "" : args.query(), limit);
         List<Map<String, Object>> members = search.members().stream().map(AgentToolService::memberData).toList();
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("members", members);
@@ -137,17 +134,16 @@ public class AgentToolService {
 
     private AgentToolOutcome createTask(CreateTaskArgs args, Long workspaceId, Long userId, String turnId) {
         validate(args);
-        boolean hasProjectId = args.projectId() != null;
         boolean hasProjectName = notBlank(args.projectName());
-        if (!hasProjectId && !hasProjectName) {
+        if (!hasProjectName) {
             return AgentToolOutcome.clarification(projectClarificationValue(workspaceId, userId,
                     "Which active project should receive this task?", "projectId", ""));
         }
-        if (hasProjectId && hasProjectName || args.assigneeId() != null && notBlank(args.assigneeName())) {
+        if (args.assigneeId() != null && notBlank(args.assigneeName())) {
             throw new AgentInvalidToolException();
         }
 
-        Resolution<ProjectResponse> resolvedProject = resolveProject(args.projectId(), args.projectName(), workspaceId, userId);
+        Resolution<ProjectResponse> resolvedProject = resolveProject(null, args.projectName(), workspaceId, userId);
         if (resolvedProject.clarification() != null) return AgentToolOutcome.clarification(resolvedProject.clarification());
         ProjectResponse project = resolvedProject.value();
         if (project.status() != ProjectStatus.ACTIVE) {
@@ -393,12 +389,13 @@ public class AgentToolService {
 
     public record SearchDocumentsArgs(@NotBlank @Size(max = 2000) String query,
                                       @Min(1) @Max(5) Integer limit) { }
-    public record QueryTasksArgs(@Min(1) Long projectId, @Size(max = 150) String projectName,
+    public record QueryTasksArgs(@Size(max = 150) String projectName,
                                  TaskStatus status, TaskPriority priority, @Min(1) Long assigneeId,
-                                 @Size(max = 120) String query, @Min(1) @Max(25) Integer limit) { }
-    public record SearchMembersArgs(@NotBlank @Size(max = 100) String query,
+                                 @Size(max = 120) String query, LocalDate dueDateFrom, LocalDate dueDateTo,
+                                 @Min(1) @Max(25) Integer limit) { }
+    public record SearchMembersArgs(@Size(max = 100) String query,
                                     @Min(1) @Max(20) Integer limit) { }
-    public record CreateTaskArgs(@Min(1) Long projectId, @Size(max = 150) String projectName,
+    public record CreateTaskArgs(@Size(max = 150) String projectName,
                                  @NotBlank @Size(max = 200) String title,
                                  @Size(max = 5000) String description, String priority,
                                  @Min(1) Long assigneeId, @Size(max = 100) String assigneeName,

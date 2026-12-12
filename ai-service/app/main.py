@@ -55,7 +55,8 @@ def create_app(
     async def validation_error_handler(
         _request: Request, _exception: RequestValidationError
     ) -> JSONResponse:
-        return JSONResponse(status_code=422, content={"detail": "Invalid internal request"})
+        return JSONResponse(status_code=422, content={"detail": "Invalid internal request"},
+                            headers={"X-Opspilot-Error-Code": "INVALID_INTERNAL_REQUEST"})
 
     def require_internal_token(x_opspilot_service_token: str | None = Header(default=None)) -> None:
         if not x_opspilot_service_token or not hmac.compare_digest(
@@ -137,7 +138,8 @@ def create_app(
         except AgentModelUnavailable as exc:
             raise HTTPException(status_code=503, detail="Local agent model unavailable") from exc
         except AgentModelInvalid as exc:
-            raise HTTPException(status_code=502, detail="Local agent response invalid") from exc
+            raise HTTPException(status_code=502, detail="Local agent response invalid",
+                                headers={"X-Opspilot-Error-Code": exc.diagnostic_code}) from exc
 
     return app
 

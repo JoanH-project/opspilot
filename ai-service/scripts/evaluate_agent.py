@@ -37,6 +37,7 @@ def evaluate_file(path: Path, client: httpx.Client) -> dict:
     selection_success = 0
     status_counts: dict[str, int] = {
         "200": 0,
+        "422": 0,
         "502": 0,
         "503": 0,
         "other_http": 0,
@@ -72,11 +73,18 @@ def evaluate_file(path: Path, client: httpx.Client) -> dict:
                     "status": 200,
                     "decision": decision.get("status"),
                     "tools": names,
+                    "tool_calls": [
+                        {"name": call["name"], "arguments": call.get("arguments", {})}
+                        for call in calls
+                    ],
+                    "final_content": decision.get("content", ""),
                     "selected_correctly": selected,
                 }
             else:
                 if response.status_code in (502, 503):
                     status_counts[str(response.status_code)] += 1
+                elif response.status_code == 422:
+                    status_counts["422"] += 1
                 else:
                     status_counts["other_http"] += 1
                 invalid_decisions += response.status_code == 502
@@ -84,7 +92,11 @@ def evaluate_file(path: Path, client: httpx.Client) -> dict:
                     detail = response.json().get("detail")
                 except (json.JSONDecodeError, AttributeError):
                     detail = None
-                observed = {"status": response.status_code, "error": detail}
+                observed = {
+                    "status": response.status_code,
+                    "error": detail,
+                    "failure_code": response.headers.get("X-Opspilot-Error-Code"),
+                }
         except httpx.HTTPError as exc:
             elapsed = (time.perf_counter() - started) * 1000
             latencies.append(elapsed)

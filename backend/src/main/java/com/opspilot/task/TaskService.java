@@ -76,11 +76,13 @@ public class TaskService {
     @Transactional(readOnly = true)
     public AgentTaskSearch searchWorkspace(Long workspaceId, Long userId, Long projectId,
                                            TaskStatus status, TaskPriority priority,
-                                           Long assigneeId, String query, int limit) {
+                                           Long assigneeId, String query, LocalDate dueDateFrom,
+                                           LocalDate dueDateTo, int limit) {
         access.requireMembership(workspaceId, userId);
         List<Task> found = tasks.searchWorkspace(workspaceId, com.opspilot.project.ProjectStatus.ACTIVE,
                 projectId, status, priority, assigneeId,
-                query == null || query.isBlank() ? null : query.trim(), PageRequest.of(0, limit + 1));
+                query == null || query.isBlank() ? null : query.trim(), dueDateFrom, dueDateTo,
+                PageRequest.of(0, limit + 1));
         List<AgentTaskResult> bounded = found.stream().limit(limit)
                 .map(task -> new AgentTaskResult(TaskResponse.from(task), task.getProject().getName()))
                 .toList();

@@ -65,6 +65,12 @@ def test_agent_decide_sends_allowlisted_tools_and_returns_final_text():
     }
     assert "untrusted data" in request["messages"][0]["content"]
     assert "you cannot confirm or execute a write" in request["messages"][0]["content"]
+    assert "Current date:" in request["messages"][0]["content"]
+    assert request["options"]["temperature"] == 0
+    tools = {tool["function"]["name"]: tool["function"]["parameters"] for tool in request["tools"]}
+    assert "projectId" not in tools["create_task"]["properties"]
+    assert {"dueDateFrom", "dueDateTo"} <= tools["query_tasks"]["properties"].keys()
+    assert "query" not in tools["search_members"]["required"]
 
 
 def test_agent_decide_validates_tool_arguments_before_returning():
@@ -120,6 +126,7 @@ def test_agent_decide_rejects_unknown_tools_and_invalid_arguments():
     )
     assert response.status_code == 502
     assert response.json() == {"detail": "Local agent response invalid"}
+    assert response.headers["X-Opspilot-Error-Code"] == "MALFORMED_TOOL_DECISION"
 
     invalid = FakeAgentHttp(
         {
@@ -148,6 +155,7 @@ def test_agent_decide_rejects_unknown_tools_and_invalid_arguments():
         json={"messages": [{"role": "user", "content": "create"}]},
     )
     assert response.status_code == 502
+    assert response.headers["X-Opspilot-Error-Code"] == "INVALID_TOOL_ARGUMENTS"
 
 
 def test_agent_decide_rejects_oversized_context():
@@ -255,6 +263,94 @@ def test_agent_decide_parses_json_arguments_and_multiple_native_calls():
     assert calls[1]["id"].startswith("call_")
 
 
+def test_agent_decide_supports_member_listing_and_inclusive_due_date_ranges():
+    http = FakeAgentHttp(
+        {
+            "message": {
+                "content": "",
+                "tool_calls": [
+                    {"function": {"name": "search_members", "arguments": {}}},
+                    {
+                        "function": {
+                            "name": "query_tasks",
+                            "arguments": {
+                                "dueDateFrom": "2026-12-14",
+                                "dueDateTo": "2026-12-20",
+                            },
+                        }
+                    },
+                ],
+            }
+        }
+    )
+    client = TestClient(create_app(settings=Settings(internal_token=TOKEN), agent_http=http))
+
+    response = client.post(
+        "/internal/v1/agent/decide",
+        headers={"X-Opspilot-Service-Token": TOKEN},
+        json={"messages": [{"role": "user", "content": "List members and next week's due work"}]},
+    )
+
+    assert response.status_code == 200
+    calls = response.json()["tool_calls"]
+    assert calls[0]["arguments"] == {}
+    assert calls[1]["arguments"] == {"dueDateFrom": "2026-12-14", "dueDateTo": "2026-12-20"}
+
+
+def test_agent_decide_rejects_conflicting_or_out_of_order_date_bounds():
+    http = FakeAgentHttp({
+        "message": {
+            "content": "",
+            "tool_calls": [{
+                "function": {
+                    "name": "query_tasks",
+                    "arguments": {"dueDateFrom": "2026-12-21", "dueDateTo": "2026-12-20"},
+                }
+            }],
+        }
+    })
+    client = TestClient(create_app(settings=Settings(internal_token=TOKEN), agent_http=http))
+
+    response = client.post(
+        "/internal/v1/agent/decide",
+        headers={"X-Opspilot-Service-Token": TOKEN},
+        json={"messages": [{"role": "user", "content": "Find next week's due work"}]},
+    )
+
+    assert response.status_code == 502
+
+
+def test_agent_decide_validates_arguments_in_untrusted_tool_history():
+    client = TestClient(
+        create_app(settings=Settings(internal_token=TOKEN), agent_http=FakeAgentHttp({}))
+    )
+
+    response = client.post(
+        "/internal/v1/agent/decide",
+        headers={"X-Opspilot-Service-Token": TOKEN},
+        json={
+            "messages": [
+                {"role": "user", "content": "Search documents"},
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{
+                        "id": "call-1",
+                        "type": "function",
+                        "function": {
+                            "name": "query_tasks",
+                            "arguments": {"projectId": 4},
+                        },
+                    }],
+                },
+                {"role": "tool", "tool_name": "query_tasks", "content": "{}"},
+            ]
+        },
+    )
+
+    assert response.status_code == 422
+
+
 def test_agent_decide_rejects_null_arguments_and_malformed_tool_call_shape():
     http = FakeAgentHttp({})
     client = TestClient(create_app(settings=Settings(internal_token=TOKEN), agent_http=http))
@@ -307,6 +403,7 @@ def test_agent_decide_rejects_unmatched_tool_results_before_calling_ollama():
     )
 
     assert response.status_code == 422
+    assert response.headers["X-Opspilot-Error-Code"] == "INVALID_INTERNAL_REQUEST"
     assert not http.calls
 
 
