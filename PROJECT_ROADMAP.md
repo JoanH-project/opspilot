@@ -1,8 +1,8 @@
 # OpsPilot — Project Roadmap & Team Guide
 
-> **Updated:** 2026-12-11
+> **Updated:** 2026-12-12
 > **Current Milestone:** V4 Agent / Tool Calling — final acceptance blocked
-> **Overall Progress:** V1–V3 are merged into `main`; V3 merge commit is `f757650e4c8806720d87faec0c302ef58f39b0b9`. V4 implementation is on draft PR #11; real-model and browser acceptance remain incomplete.
+> **Overall Progress:** V1–V3 are merged into `main`; V3 merge commit is `f757650e4c8806720d87faec0c302ef58f39b0b9`. V4 remains on draft PR #11. Local Ollama 1.7B quantization tests missed the acceptance thresholds, prompt-injection text safety is incomplete, and authenticated browser acceptance is outstanding. Do not start V5 before Owner's V4 review/merge.
 > **Current Sprint:** V4 workspace-scoped Agent with confirmed task writes
 > **Next Major Milestone:** Complete V4 real-model evaluation, real-model security cases, and authenticated browser evidence on PR #11; do not merge without owner review
 
@@ -36,7 +36,7 @@ The final goal is **not** a chat UI with an LLM attached. The AI layer must oper
 | 8 | Activity Logs + Dashboard Aggregation | ✅ Complete |
 | V2 | Production configuration / Redis auth protection / observability / service reliability | ✅ Complete and merged through PR #9; see `docs/V2_ACCEPTANCE.md` |
 | V3 | Local workspace knowledge retrieval and grounded answers | ✅ Merged to `main` in PR #10; see `docs/V3_ACCEPTANCE.md` |
-| V4 | Workspace-scoped Agent and native tool calling | 🚧 In progress; see `docs/V4_ACCEPTANCE.md` |
+| V4 | Workspace-scoped Agent and native tool calling | 🚧 BLOCKED / PR #11 Draft; see `docs/V4_ACCEPTANCE.md` |
 
 Phases 1–8 have been:
 - implemented,
@@ -174,7 +174,7 @@ No queue, async job, SSE, broad caching, Kubernetes, cloud service, or AI behavi
 
 ### V4 — Agent
 
-**Status: BLOCKED / not ready for human review.** V4 adds five allowlisted workspace tools, a local-model decision endpoint, and persisted previews for confirmed task writes. The original 24-case fallback-model result remains below target, the configured model has not been evaluated, and live browser/security checks are incomplete. See [docs/V4_ACCEPTANCE.md](docs/V4_ACCEPTANCE.md). Continue on draft PR #11 and do not merge.
+**Status: BLOCKED / not ready for human review.** V4 adds five allowlisted workspace tools, a local-model decision endpoint, and persisted previews for confirmed task writes. Local Qwen3 1.7B Q4 achieved 18/24 correct on the original set and 15/24 on the independent generalization set; Q8 was stopped after 13 cases because quality and latency could not meet the bar. Prompt-injection text handling and authenticated browser acceptance remain incomplete. Docker Desktop was recovered by launching its existing nested GUI. Local `mvn clean verify` now passes 72 unit and 15 Testcontainers integration tests using Docker API compatibility option `-Dapi.version=1.44`; this is stub-backed model integration, not the complete real-model path. Keep PR #11 Draft, do not merge, and do not start V5 until Owner completes review and merge approval. See [docs/V4_ACCEPTANCE.md](docs/V4_ACCEPTANCE.md) and [the dated local-model report](docs/evaluation/v4-real-ollama-2026-12-12.md).
 
 Agent works through real OpsPilot business capabilities and permissions.
 
