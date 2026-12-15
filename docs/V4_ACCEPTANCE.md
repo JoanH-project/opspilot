@@ -69,6 +69,6 @@ Preserve V4's verified service and confirmation boundaries. After Owner approval
 - PR: [#11](https://github.com/JoanH-project/opspilot/pull/11), remains Draft and unmerged
 - Base before this closure: `70a02faa4dceb5a70e58013557368dab207093a9`
 - Local test status on this closure: Java 77 unit + 17 integration passed; Python 32 passed plus lock/Ruff; Frontend 38 passed plus lint/build
-- Final commit and all three CI results: to be recorded after push
+- Application-code commit `686948d069dc634c9bf7e811d9d704983a0ffadc`: Backend CI [run 49655357971](https://github.com/JoanH-project/opspilot/actions/runs/49655357971), AI Service CI [run 49655357847](https://github.com/JoanH-project/opspilot/actions/runs/49655357847), and Frontend CI [run 49655357955](https://github.com/JoanH-project/opspilot/actions/runs/49655357955) all passed. The later acceptance-document update contains no application-code changes and will trigger its own CI runs.
 
 No V3 data volume was deleted, reset, or mounted by the browser test. No paid API, cloud GPU, production credential, or V5 implementation was used.
