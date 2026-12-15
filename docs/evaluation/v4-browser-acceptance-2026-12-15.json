@@ -1,0 +1,94 @@
+{
+  "date": "2026-12-15",
+  "browser": "Microsoft Edge (Chromium)",
+  "environment": {
+    "frontend": "http://localhost:5175",
+    "spring": "http://localhost:8086",
+    "ai_service": "http://localhost:8003",
+    "database": "isolated local MySQL on port 3312",
+    "workspace_data": "synthetic acceptance data only",
+    "v3_volumes_modified": false,
+    "paid_or_cloud_ai_used": false
+  },
+  "authentication": {
+    "real_login_and_jwt": "PASS",
+    "invalid_token_returns_to_login": "PASS",
+    "logout_clears_session": "PASS"
+  },
+  "workspace_isolation": {
+    "workspaces": ["OpsPilot V4 Demo", "Workspace Isolation Check"],
+    "delayed_workspace_1_dashboard_response_after_switch_to_workspace_2": "did not replace selected workspace",
+    "workspace_2_demo_records": 0
+  },
+  "routes": {
+    "dashboard": "PASS",
+    "projects": "PASS",
+    "project_detail_and_tasks": "PASS",
+    "documents": "PASS",
+    "knowledge": "PASS",
+    "agent": "PASS"
+  },
+  "refresh": {
+    "direct_dashboard_navigation_and_reload": "PASS",
+    "successful_renders": 3,
+    "previous_blank_page_report_reproduced": false
+  },
+  "knowledge": {
+    "synthetic_markdown_documents_created_through_react": [
+      "Demo Deployment Procedure",
+      "Demo Incident Response Runbook"
+    ],
+    "indexed_ready": 2,
+    "real_workspace_search_sources": 2,
+    "source_link_opened_matching_document": "PASS"
+  },
+  "viewports": {
+    "desktop": {
+      "size": "1440x900",
+      "routes_checked": ["dashboard", "projects", "project detail", "documents", "knowledge", "agent"],
+      "horizontal_overflow": false
+    },
+    "tablet": {
+      "size": "820x1180",
+      "routes_checked": ["dashboard", "projects", "project detail", "documents", "knowledge", "agent"],
+      "horizontal_overflow": false
+    },
+    "mobile": {
+      "size": "390x844",
+      "routes_checked": ["dashboard", "projects", "project detail", "documents", "knowledge", "agent"],
+      "horizontal_overflow": false,
+      "agent_composer_requires_vertical_scroll": true,
+      "tab_from_message_field_focuses_send_after_scrolling": "PASS"
+    }
+  },
+  "agent_feature_gate": {
+    "enabled_test_session_status": {"enabled": true},
+    "live_model_request_result": "HTTP 503 after the isolated AI container was OOM-killed",
+    "disabled_test_session_status": {"enabled": false},
+    "disabled_message_visible": true,
+    "composer_disabled": true,
+    "chat_endpoint_without_model_call": {
+      "http_status": 503,
+      "message": "The Agent is disabled by deployment configuration"
+    },
+    "dashboard_projects_documents_knowledge_remained_usable": true
+  },
+  "model_dependent_browser_writes": {
+    "preview_confirm_cancel_replay": "NOT RETESTED in this closure because live inference failed; deterministic Spring/MySQL integration tests passed",
+    "expiry_permission_revocation_and_foreign_workspace_action": "NOT RETESTED in browser; deterministic integration tests passed",
+    "unconfirmed_live_writes": 0,
+    "duplicate_live_writes": 0
+  },
+  "local_model_capacity": {
+    "container": "opspilot-v4-e2e-ai",
+    "docker_oom_killed": true,
+    "exit_code": 137,
+    "elapsed_seconds_before_failure": 10.18,
+    "additional_model_attempts": 0
+  },
+  "screenshots": {
+    "directory": "/private/tmp/opspilot-v4-browser-captures",
+    "committed": false,
+    "contains_credentials_or_tokens": false
+  }
+}

@@ -22,6 +22,7 @@ const navigationItems = [
   { label: 'Projects', to: 'projects' },
   { label: 'Documents', to: 'documents' },
   { label: 'Knowledge', to: 'knowledge' },
+  { label: 'Agent', to: 'agent' },
 ];
 
 export function AppShell({ children, currentWorkspace, workspaces }: AppShellProps): ReactElement {

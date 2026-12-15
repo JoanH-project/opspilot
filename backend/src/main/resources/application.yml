@@ -41,6 +41,8 @@ spring:
       request-timeout: 30s
 
 app:
+  agent:
+    enabled: ${APP_AGENT_ENABLED:false}
   knowledge:
     ai-service-url: ${AI_SERVICE_URL:http://localhost:8001}
     internal-token: ${AI_INTERNAL_TOKEN:}

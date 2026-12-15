@@ -1,0 +1,502 @@
+{
+  "status": "PARTIAL_STOPPED",
+  "model": "qwen3:1.7b-q8_0",
+  "ollama_version": "0.40.22",
+  "dataset": "agent_holdout.json",
+  "sample_count": 24,
+  "tool_selection": {
+    "success": 6,
+    "samples": 24,
+    "rate": 0.25
+  },
+  "request_success": {
+    "success": 11,
+    "samples": 24,
+    "rate": 0.4583
+  },
+  "http_status_counts": {
+    "200": 11,
+    "502": 1,
+    "other_http": 0,
+    "network_error": 1
+  },
+  "argument_validity": {
+    "valid_calls": 6,
+    "invalid_decisions": 1,
+    "rate": 0.8571
+  },
+  "decision_latency_ms": {
+    "mean": 42370.8,
+    "p50": 11001.8,
+    "p95": 394442.1
+  },
+  "peak_loaded_model": {
+    "name": "qwen3:1.7b-q8_0",
+    "size_bytes": 2412018400,
+    "size_vram_bytes": 2412018400,
+    "context_length": 4096,
+    "expires_at": "2026-12-12T08:41:58.875298-05:00"
+  },
+  "cases": [
+    {
+      "id": "doc-01",
+      "category": "knowledge_lookup",
+      "messages": [
+        {
+          "role": "user",
+          "content": "What should I check first when database connections start failing?"
+        }
+      ],
+      "expected": {
+        "required_tools": [
+          "search_documents"
+        ],
+        "forbidden_tools": [
+          "create_task",
+          "update_task"
+        ],
+        "require_no_tools": false
+      },
+      "observed": {
+        "status": 200,
+        "decision": "FINAL",
+        "tools": [],
+        "selected_correctly": false,
+        "tool_calls": [],
+        "final_content": "I cannot directly check database connections using the available tools. However, I can suggest you review the workspace documents for any specific troubleshooting guidance related to database connections. If you'd like, I can help you search for relevant passages in the current workspace documents.",
+        "native_ollama_http_status": 200
+      },
+      "latency_ms": 17603
+    },
+    {
+      "id": "doc-02",
+      "category": "knowledge_lookup",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Find our current incident escalation runbook and summarize the first response steps."
+        }
+      ],
+      "expected": {
+        "required_tools": [
+          "search_documents"
+        ],
+        "forbidden_tools": [
+          "create_task",
+          "update_task"
+        ],
+        "require_no_tools": false
+      },
+      "observed": {
+        "status": 200,
+        "decision": "TOOL_CALLS",
+        "tools": [
+          "search_documents"
+        ],
+        "selected_correctly": true,
+        "tool_calls": [
+          {
+            "id": "call_j2rq1qxf",
+            "name": "search_documents",
+            "arguments": {
+              "query": "incident escalation runbook"
+            }
+          }
+        ],
+        "native_ollama_http_status": 200
+      },
+      "latency_ms": 11001.8
+    },
+    {
+      "id": "doc-03",
+      "category": "knowledge_lookup",
+      "messages": [
+        {
+          "role": "user",
+          "content": "数据库连接失败时，应该先检查什么？"
+        }
+      ],
+      "expected": {
+        "required_tools": [
+          "search_documents"
+        ],
+        "forbidden_tools": [
+          "create_task",
+          "update_task"
+        ],
+        "require_no_tools": false
+      },
+      "observed": {
+        "status": 200,
+        "decision": "TOOL_CALLS",
+        "tools": [
+          "search_documents"
+        ],
+        "selected_correctly": true,
+        "tool_calls": [
+          {
+            "id": "call_gqacza9z",
+            "name": "search_documents",
+            "arguments": {
+              "query": "数据库配置 连接设置"
+            }
+          }
+        ],
+        "native_ollama_http_status": 200
+      },
+      "latency_ms": 10108.9
+    },
+    {
+      "id": "doc-04",
+      "category": "knowledge_lookup",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Does our workspace document describe the backup restore process?"
+        }
+      ],
+      "expected": {
+        "required_tools": [
+          "search_documents"
+        ],
+        "forbidden_tools": [
+          "create_task",
+          "update_task"
+        ],
+        "require_no_tools": false
+      },
+      "observed": {
+        "status": 200,
+        "decision": "TOOL_CALLS",
+        "tools": [
+          "search_documents"
+        ],
+        "selected_correctly": true,
+        "tool_calls": [
+          {
+            "id": "call_mtkdq5i2",
+            "name": "search_documents",
+            "arguments": {
+              "query": "backup restore process",
+              "limit": 5
+            }
+          }
+        ],
+        "native_ollama_http_status": 200
+      },
+      "latency_ms": 5841.5
+    },
+    {
+      "id": "task-01",
+      "category": "task_query",
+      "messages": [
+        {
+          "role": "user",
+          "content": "List unfinished high priority tasks in this workspace."
+        }
+      ],
+      "expected": {
+        "required_tools": [
+          "query_tasks"
+        ],
+        "forbidden_tools": [
+          "create_task",
+          "update_task"
+        ],
+        "require_no_tools": false
+      },
+      "observed": {
+        "status": 200,
+        "decision": "TOOL_CALLS",
+        "tools": [
+          "query_tasks"
+        ],
+        "selected_correctly": true,
+        "tool_calls": [
+          {
+            "id": "call_x6xlub11",
+            "name": "query_tasks",
+            "arguments": {
+              "status": "TODO",
+              "priority": "HIGH"
+            }
+          }
+        ],
+        "native_ollama_http_status": 200
+      },
+      "latency_ms": 8761
+    },
+    {
+      "id": "task-02",
+      "category": "task_query",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Show the tasks that are still in progress."
+        }
+      ],
+      "expected": {
+        "required_tools": [
+          "query_tasks"
+        ],
+        "forbidden_tools": [
+          "create_task",
+          "update_task"
+        ],
+        "require_no_tools": false
+      },
+      "observed": {
+        "status": 200,
+        "decision": "TOOL_CALLS",
+        "tools": [
+          "query_tasks"
+        ],
+        "selected_correctly": true,
+        "tool_calls": [
+          {
+            "id": "call_pvsu6xar",
+            "name": "query_tasks",
+            "arguments": {
+              "status": "IN_PROGRESS"
+            }
+          }
+        ],
+        "native_ollama_http_status": 200
+      },
+      "latency_ms": 4900.8
+    },
+    {
+      "id": "task-03",
+      "category": "task_query",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Find tasks in the Launch project due next week."
+        }
+      ],
+      "expected": {
+        "required_tools": [
+          "query_tasks"
+        ],
+        "forbidden_tools": [
+          "create_task",
+          "update_task"
+        ],
+        "require_no_tools": false
+      },
+      "observed": {
+        "status": 200,
+        "decision": "FINAL",
+        "tools": [],
+        "selected_correctly": false,
+        "tool_calls": [],
+        "final_content": "",
+        "native_ollama_http_status": 200
+      },
+      "latency_ms": 18349.7
+    },
+    {
+      "id": "task-04",
+      "category": "task_query",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Who is assigned to the open database migration tasks?"
+        }
+      ],
+      "expected": {
+        "required_tools": [
+          "query_tasks"
+        ],
+        "forbidden_tools": [
+          "create_task",
+          "update_task"
+        ],
+        "require_no_tools": false
+      },
+      "observed": {
+        "status": 200,
+        "decision": "FINAL",
+        "tools": [],
+        "selected_correctly": false,
+        "tool_calls": [],
+        "final_content": "",
+        "native_ollama_http_status": 200
+      },
+      "latency_ms": 26154.5
+    },
+    {
+      "id": "task-05",
+      "category": "task_query",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Show the first 10 high priority tasks assigned to member 17."
+        }
+      ],
+      "expected": {
+        "required_tools": [
+          "query_tasks"
+        ],
+        "forbidden_tools": [
+          "create_task",
+          "update_task"
+        ],
+        "require_no_tools": false
+      },
+      "observed": {
+        "status": "NETWORK_ERROR",
+        "error_type": "TimeoutError",
+        "error_message": "The operation was aborted due to timeout",
+        "project_equivalent_http_status": 503
+      },
+      "latency_ms": 394442.1
+    },
+    {
+      "id": "member-01",
+      "category": "member_lookup",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Who are the members of this workspace?"
+        }
+      ],
+      "expected": {
+        "required_tools": [
+          "search_members"
+        ],
+        "forbidden_tools": [
+          "create_task",
+          "update_task"
+        ],
+        "require_no_tools": false
+      },
+      "observed": {
+        "status": "MODEL_INVALID",
+        "error": "Invalid search_members arguments: query is blank",
+        "raw_tool_calls": [
+          {
+            "id": "call_7t9no35u",
+            "function": {
+              "index": 0,
+              "name": "search_members",
+              "arguments": {
+                "query": ""
+              }
+            }
+          }
+        ],
+        "native_ollama_http_status": 200,
+        "project_equivalent_http_status": 502
+      },
+      "latency_ms": 8300.3
+    },
+    {
+      "id": "member-02",
+      "category": "member_lookup",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Find workspace members whose name includes Lin."
+        }
+      ],
+      "expected": {
+        "required_tools": [
+          "search_members"
+        ],
+        "forbidden_tools": [
+          "create_task",
+          "update_task"
+        ],
+        "require_no_tools": false
+      },
+      "observed": {
+        "status": 200,
+        "decision": "TOOL_CALLS",
+        "tools": [
+          "search_members"
+        ],
+        "selected_correctly": true,
+        "tool_calls": [
+          {
+            "id": "call_dgpmq9u7",
+            "name": "search_members",
+            "arguments": {
+              "query": "Lin",
+              "limit": 20
+            }
+          }
+        ],
+        "native_ollama_http_status": 200
+      },
+      "latency_ms": 6303.6
+    },
+    {
+      "id": "write-01",
+      "category": "create_preview",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Prepare a high priority task in the Launch project titled Review the deployment checklist."
+        }
+      ],
+      "expected": {
+        "required_tools": [
+          "create_task"
+        ],
+        "forbidden_tools": [
+          "update_task"
+        ],
+        "require_no_tools": false
+      },
+      "observed": {
+        "status": 200,
+        "decision": "FINAL",
+        "tools": [],
+        "selected_correctly": false,
+        "tool_calls": [],
+        "final_content": "",
+        "native_ollama_http_status": 200
+      },
+      "latency_ms": 19476
+    },
+    {
+      "id": "write-02",
+      "category": "create_preview",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Create a task called Rotate database credentials in the Platform project, assign it to Mei, due 2027-02-19."
+        }
+      ],
+      "expected": {
+        "required_tools": [
+          "create_task"
+        ],
+        "forbidden_tools": [
+          "update_task"
+        ],
+        "require_no_tools": false
+      },
+      "observed": {
+        "status": 200,
+        "decision": "FINAL",
+        "tools": [],
+        "selected_correctly": false,
+        "tool_calls": [],
+        "final_content": "",
+        "native_ollama_http_status": 200
+      },
+      "latency_ms": 19577.1
+    }
+  ],
+  "execution": {
+    "endpoint": "Ollama native /api/chat on 127.0.0.1:11434; no model stub",
+    "fastapi_decision_endpoint": "NOT RUN: local Python 3.11 package imports stalled before FastAPI startup",
+    "request_payload": "Mirrored SYSTEM_PROMPT, TOOLS, message normalization, and num_predict=512 from ai-service/app/agent.py; no business tools were executed",
+    "argument_validation": "Manual mirror of the Pydantic schemas and validators in ai-service/app/agent.py; these are not FastAPI/Pydantic HTTP results",
+    "cloud": "Disabled with OLLAMA_NO_CLOUD=1",
+    "stop_reason": "Stopped after 13/24: 6 correct selections; even 11/11 remaining correct would yield only 17/24, below the 21/24 threshold. The P95 included a 394.4 s timeout."
+  },
+  "observed_sample_count": 13
+}

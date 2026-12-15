@@ -114,17 +114,18 @@ curl http://localhost:8083/actuator/health
 
 Stop only the V2 demo with `docker compose -f docker-compose.v2.yml down`. The default `docker compose down` command below still applies only to the original MySQL development stack. Never prune or delete the original `opspilot_mysql_data` volume as part of V2 work.
 
-## V3 local knowledge demo
+## V3 knowledge and V4 Agent local demo
 
-V3 is in progress on `feat/v3-knowledge-rag`. It adds a local FastAPI + multilingual E5 + Qdrant retrieval service and local Ollama answer model. The dedicated Compose file uses V3-only containers and volumes, loopback MySQL port 3310, and backend port 8084. Qdrant, Ollama, Redis, and FastAPI have no host-published ports. The original MySQL and V2 demo remain separate.
+V3 knowledge retrieval is merged into `main`. V4 adds a workspace-scoped Agent using the existing local FastAPI, Ollama, and Spring services. The dedicated Compose file uses isolated V3/V4 containers and volumes, loopback MySQL port 3310, and backend port 8084. Qdrant, Ollama, Redis, and FastAPI have no host-published ports. The original MySQL and V2 demo remain separate.
 
 Copy `.env.v3.example` to the ignored `.env.v3` file once and reuse it on restarts so credentials continue to match the data volumes. Set each blank secret locally using a password manager or `openssl rand -hex 32`; the JWT secret and AI internal token must be at least 32 characters. Do not copy secrets into Git or chat. `chmod 600 .env.v3` restricts local access.
 
 ```bash
 docker compose --env-file .env.v3 -f docker-compose.v3.yml up -d --build
 docker compose --env-file .env.v3 -f docker-compose.v3.yml ps
-# Pull the local answer model once; model data stays in its V3 named volume.
+# Pull both local models once; model data stays in its named V3 volume.
 docker compose --env-file .env.v3 -f docker-compose.v3.yml exec ollama ollama pull qwen2.5:1.5b-instruct
+docker compose --env-file .env.v3 -f docker-compose.v3.yml exec ollama ollama pull qwen3:4b
 curl http://localhost:8084/api/health
 ```
 
@@ -137,7 +138,7 @@ cd frontend
 VITE_API_BASE_URL=http://localhost:8084 npm run dev
 ```
 
-Open `http://localhost:5173/app/<workspaceId>/knowledge`. Stop only V3 with `docker compose --env-file .env.v3 -f docker-compose.v3.yml down`; this keeps V3 volumes. Do not use `down -v`, `docker volume prune`, or generic container cleanup for this demo. Full architecture and service boundaries are in [docs/V3_ARCHITECTURE.md](docs/V3_ARCHITECTURE.md).
+Open `http://localhost:5173/app/<workspaceId>/knowledge` for V3 or `/app/<workspaceId>/agent` for the V4 Agent. The Agent can search current workspace documents, tasks, and members. Create/update actions remain previews until confirmed in the UI. Stop only the isolated V3/V4 stack with `docker compose --env-file .env.v3 -f docker-compose.v3.yml down`; this keeps named volumes. Do not use `down -v`, `docker volume prune`, or generic container cleanup. See [V4 local setup](docs/V4_ARCHITECTURE.md) and the V3 service boundaries in [docs/V3_ARCHITECTURE.md](docs/V3_ARCHITECTURE.md).
 
 ## Register, log in, and get the current user
 

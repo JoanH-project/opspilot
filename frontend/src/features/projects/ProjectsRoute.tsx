@@ -368,7 +368,7 @@ function ProjectDetailPage({ workspace, projectId }: { workspace: WorkspaceSumma
         {mutationError ? <p className="form-error-banner" role="alert">{mutationError}</p> : null}
         <div className="resource-list">
           {tasks.map((task) => (
-            <article className="resource-row task-row" key={task.id}>
+            <article className="resource-row task-row" id={`task-${task.id}`} key={task.id}>
               <div className="resource-copy">
                 <div className="resource-title-line"><strong className="resource-title">{task.title}</strong><span className={`status-badge ${task.status.toLowerCase()}`}>{task.status.replace('_', ' ').toLowerCase()}</span></div>
                 <p>{task.description || 'No description provided.'}</p>

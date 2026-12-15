@@ -9,6 +9,10 @@ public class WorkspaceAccessService {
     public WorkspaceMember requireMembership(Long workspaceId, Long userId) {
         return memberRepository.findByWorkspace_IdAndUser_Id(workspaceId, userId).orElseThrow(WorkspaceNotFoundException::new);
     }
+    public WorkspaceMember requireMembershipForUpdate(Long workspaceId, Long userId) {
+        return memberRepository.findForUpdateByWorkspaceIdAndUserId(workspaceId, userId)
+                .orElseThrow(WorkspaceNotFoundException::new);
+    }
     public WorkspaceMember requireAdminOrOwner(Long workspaceId, Long userId) {
         WorkspaceMember member = requireMembership(workspaceId, userId);
         if (member.getRole() != WorkspaceRole.OWNER && member.getRole() != WorkspaceRole.ADMIN) throw new InsufficientWorkspaceRoleException();

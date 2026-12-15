@@ -256,7 +256,12 @@ describe('F2 workspace behavior', () => {
     expect(await within(dialog).findByText('Member Name')).toBeInTheDocument();
     expect(within(dialog).getByText('member@example.com')).toBeInTheDocument();
     expect(within(dialog).getByText('MEMBER')).toBeInTheDocument();
-    expect(within(dialog).getByText('Jan 3, 2026')).toBeInTheDocument();
+    const joinedAt = within(dialog).getByText((_, element) =>
+      element?.tagName === 'TIME' && element.getAttribute('datetime') === '2026-01-03T00:00:00Z',
+    );
+    expect(joinedAt).toHaveTextContent(
+      new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date('2026-01-03T00:00:00Z')),
+    );
 
     await user.clear(within(dialog).getByLabelText('Rename workspace'));
     await user.type(within(dialog).getByLabelText('Rename workspace'), 'Renamed');
