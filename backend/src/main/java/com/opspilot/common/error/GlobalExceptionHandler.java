@@ -19,6 +19,7 @@ import com.opspilot.knowledge.KnowledgeReindexRateLimitException;
 import com.opspilot.knowledge.KnowledgeReindexTooLargeException;
 import com.opspilot.agent.AgentActionConflictException;
 import com.opspilot.agent.AgentActionNotFoundException;
+import com.opspilot.agent.AgentDisabledException;
 import com.opspilot.agent.AgentAiUnavailableException;
 import com.opspilot.agent.AgentInvalidToolException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -118,6 +119,10 @@ public class GlobalExceptionHandler {
     ResponseEntity<ApiError> handleAgentUnavailable(AgentAiUnavailableException exception) {
         return response(HttpStatus.SERVICE_UNAVAILABLE,
                 "The local agent service is temporarily unavailable", Map.of());
+    }
+    @ExceptionHandler(AgentDisabledException.class)
+    ResponseEntity<ApiError> handleAgentDisabled(AgentDisabledException exception) {
+        return response(HttpStatus.SERVICE_UNAVAILABLE, exception.getMessage(), Map.of());
     }
     @ExceptionHandler(AgentInvalidToolException.class)
     ResponseEntity<ApiError> handleInvalidAgentTool(AgentInvalidToolException exception) {

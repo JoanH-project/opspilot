@@ -133,6 +133,31 @@ class AgentServiceTest {
     }
 
     @Test
+    void allowsAWritePreviewAlreadySelectedInTheSameDecisionBatchAsReads() {
+        String turnId = "6b4a44a8-7731-471b-8d0a-e47740a901aa";
+        Map<String, Object> createArguments = Map.of("projectName", "Operations", "title", "Review the runbook");
+        AgentActionPreview preview = new AgentActionPreview(UUID.randomUUID().toString(), "CREATE_TASK",
+                "Create task", "Operations", 4L, null, "Review the runbook", Map.of(),
+                Instant.parse("2026-12-15T12:00:00Z"));
+        when(ai.decide(any())).thenReturn(new AgentAiClient.DecisionResponse("TOOL_CALLS", "", List.of(
+                new AgentAiClient.ToolCall("call_read", "search_documents", Map.of("query", "runbook")),
+                new AgentAiClient.ToolCall("call_write", "create_task", createArguments))));
+        when(tools.execute("search_documents", Map.of("query", "runbook"), 7L, 9L, turnId))
+                .thenReturn(AgentToolOutcome.result(Map.of("results", List.of()), "Found current runbook"));
+        when(tools.execute("create_task", createArguments, 7L, 9L, turnId))
+                .thenReturn(AgentToolOutcome.pending(preview));
+
+        AgentChatResponse response = service.chat(7L, 9L, request(turnId,
+                "Find the runbook and prepare a task to review it"));
+
+        assertEquals("PENDING_CONFIRMATION", response.status());
+        assertEquals(preview, response.pendingAction());
+        verify(tools).execute("search_documents", Map.of("query", "runbook"), 7L, 9L, turnId);
+        verify(tools).execute("create_task", createArguments, 7L, 9L, turnId);
+        verify(ai, times(1)).decide(any());
+    }
+
+    @Test
     void rejectsUnknownModelToolBeforeCallingBusinessToolService() {
         when(ai.decide(any())).thenReturn(new AgentAiClient.DecisionResponse("TOOL_CALLS", "", List.of(
                 new AgentAiClient.ToolCall("call_1", "run_sql", Map.of("query", "select *")))));

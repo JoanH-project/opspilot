@@ -1,10 +1,10 @@
 # OpsPilot — Project Roadmap & Team Guide
 
-> **Updated:** 2026-12-12
-> **Current Milestone:** V4 Agent / Tool Calling — final acceptance blocked
-> **Overall Progress:** V1–V3 are merged into `main`; V3 merge commit is `f757650e4c8806720d87faec0c302ef58f39b0b9`. V4 remains on draft PR #11. Tool schemas and server-side untrusted-result handling are hardened; real FastAPI/Ollama evaluation still misses the quality thresholds, and responsive browser acceptance remains partial. Do not start V5 before Owner's V4 review/merge.
+> **Updated:** 2026-12-15
+> **Current Milestone:** V4 engineering release candidate; model quality blocked
+> **Overall Progress:** V1–V3 are merged into `main`; V3 merge commit is `f757650e4c8806720d87faec0c302ef58f39b0b9`. V4 remains on Draft PR #11. Tool schemas, server-side untrusted-result handling, default-off gating, and deterministic write authorization are verified. The real-model thresholds remain unmet. Real browser authentication, workspace scope, Knowledge citations, route refresh, and the 3-viewport layout matrix passed. The model-dependent browser write flow was not repeated after the isolated AI container was OOM-killed. Do not merge or start V5 without Owner review.
 > **Current Sprint:** V4 workspace-scoped Agent with confirmed task writes
-> **Next Major Milestone:** Complete V4 real-model evaluation, real-model security cases, and authenticated browser evidence on PR #11; do not merge without owner review
+> **Next Major Milestone:** Owner decision on the constrained V4 engineering candidate with Agent reasoning disabled by default. Keep PR #11 Draft until that decision; do not start V5.
 
 ## 1. Project goal
 
@@ -153,7 +153,7 @@ Goal: a complete demonstrable product.
 - Frontend/backend integration
 - Docker-based local demo
 
-**Current version: V1 complete and frozen; V2 merged; V3 Knowledge/RAG is merged; V4 Agent is in progress.**
+**Current version: V1 complete and frozen; V2 merged; V3 Knowledge/RAG is merged; V4 is an engineering release candidate with model quality blocked.**
 
 ### V2 — Production Backend
 
@@ -174,7 +174,7 @@ No queue, async job, SSE, broad caching, Kubernetes, cloud service, or AI behavi
 
 ### V4 — Agent
 
-**Status: `BLOCKED_FOR_MODEL_CAPACITY` / not ready for human review.** V4 adds five allowlisted workspace tools, a local-model decision endpoint, and persisted previews for confirmed task writes. The schema now supports workspace member listing and task due-date ranges, and Spring constructs final answers from verified execution receipts rather than model prose. The real FastAPI/Ollama Qwen2.5 1.5B run scored 15/24 on the original set and 19/24 on generalization, with 75% and 87.5% request success; prior Qwen3 1.7B Q4 scored 18/24 and 15/24, while Q8 was stopped after 13 slow cases. An authenticated React-to-Spring-to-FastAPI-to-Ollama task query and preview/confirm/replay path passed against isolated MySQL; responsive viewport and remaining browser security flows are incomplete. Docker Desktop is running and local `mvn clean verify` passes 72 unit and 17 Testcontainers integration tests. Keep PR #11 Draft, do not merge, and do not start V5 until Owner reviews and approves the V4 merge. See [docs/V4_ACCEPTANCE.md](docs/V4_ACCEPTANCE.md) and [the dated model evaluation](docs/V4_AGENT_EVALUATION.md).
+**Status: `V4_ENGINEERING_RELEASE_CANDIDATE / MODEL_QUALITY_BLOCKED`.** V4 has five allowlisted workspace tools, a local-model decision endpoint, and persisted previews for confirmed task writes. The schema supports member listing and due-date ranges, and Spring constructs final answers from verified execution receipts rather than model prose. The real FastAPI/Ollama Qwen2.5 1.5B evaluation scored 15/24 and 19/24 correct tool selections, with 75% and 87.5% request success. Qwen3 1.7B Q4 scored 18/24 and 15/24; Q8 was stopped after 13 cases because the observed run could not reach the original gate and had a 394-second P95. Qwen3 4B was not retried. On 2026-12-15 the live AI container was OOM-killed during inference. The backend Agent switch now defaults off and was verified through the real browser and API. Java passes 77 unit and 17 Testcontainers integration tests; Python passes all 32 tests plus lock/Ruff; Frontend passes 38 tests, lint, and build. The real browser matrix covered login, logout, invalid JWT, delayed Workspace switching, document indexing and citation navigation, refresh, and Desktop/Tablet/Mobile routes. Preview/confirm/cancel and other pending-action paths are covered by deterministic Spring/MySQL tests, but were not repeated through a live model in this closure. Keep PR #11 Draft pending Owner decision. Do not merge or start V5 without approval. See [docs/V4_ACCEPTANCE.md](docs/V4_ACCEPTANCE.md), [the model evaluation](docs/V4_AGENT_EVALUATION.md), and [browser evidence](docs/evaluation/v4-browser-acceptance-2026-12-15.json).
 
 Agent works through real OpsPilot business capabilities and permissions.
 

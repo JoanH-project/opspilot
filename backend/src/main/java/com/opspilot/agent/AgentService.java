@@ -50,6 +50,7 @@ public class AgentService {
         List<AgentToolStep> steps = new ArrayList<>();
         List<AgentReference> references = new ArrayList<>();
         int callsMade = 0;
+        boolean modelHasSeenToolResults = false;
 
         for (int turn = 0; turn <= MAX_TOOL_CALLS; turn++) {
             long started = System.nanoTime();
@@ -84,7 +85,7 @@ public class AgentService {
                         || call.id() == null || !call.id().matches("[A-Za-z0-9_-]{1,64}")) {
                     throw new AgentInvalidToolException();
                 }
-                if (callsMade > 0 && WRITE_TOOLS.contains(call.name())) {
+                if (modelHasSeenToolResults && WRITE_TOOLS.contains(call.name())) {
                     metrics.counter("opspilot.agent.requests", "outcome", "blocked_untrusted_write").increment();
                     logger.warn("Agent blocked a write after tool data requestId={} tool={}", requestId, call.name());
                     return response("ANSWERED", safeAnswer(steps, references), requestId,
@@ -139,6 +140,9 @@ public class AgentService {
                 return response("LIMIT_REACHED",
                         "I couldn't safely finish within the tool-call limit. Please narrow the request and try again.",
                         requestId, steps, null, null, references);
+            }
+            if (messages.stream().anyMatch(message -> "tool".equals(message.get("role")))) {
+                modelHasSeenToolResults = true;
             }
             if (messageCharacters(messages) > MAX_HISTORY_CHARACTERS) {
                 throw new AgentInvalidToolException();

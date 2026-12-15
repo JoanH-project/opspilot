@@ -49,6 +49,10 @@ function AgentChat({ token, workspace, logout }: {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [chatError, setChatError] = useState('');
+  const [availability, setAvailability] = useState<boolean | null>(null);
+  const [availabilityLoading, setAvailabilityLoading] = useState(true);
+  const [availabilityError, setAvailabilityError] = useState('');
+  const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
   const [actionError, setActionError] = useState('');
   const [activeAction, setActiveAction] = useState('');
   const [retryRequest, setRetryRequest] = useState<ChatRequest | null>(null);
@@ -57,8 +61,27 @@ function AgentChat({ token, workspace, logout }: {
 
   useEffect(() => () => activeRequest.current?.abort(), []);
 
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    void agentApi.status(workspace.id, token, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setAvailability(result.enabled);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isApiError(error) && error.status === 401) logout();
+        setAvailability(null);
+        setAvailabilityError(getApiErrorMessage(error, 'Agent availability could not be checked.'));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAvailabilityLoading(false);
+      });
+    return () => controller.abort();
+  }, [availabilityAttempt, logout, token, workspace.id]);
+
   const runRequest = async (request: ChatRequest): Promise<void> => {
-    if (!token || sending) return;
+    if (!token || sending || availability !== true) return;
     const controller = new AbortController();
     activeRequest.current?.abort();
     activeRequest.current = controller;
@@ -85,7 +108,7 @@ function AgentChat({ token, workspace, logout }: {
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     const message = draft.trim();
-    if (!message || sending || !token) return;
+    if (!message || sending || !token || availability !== true) return;
     const prior = messages.map(({ role, content }) => ({ role, content }));
     const request: ChatRequest = {
       turnId: newTurnId(),
@@ -131,6 +154,24 @@ function AgentChat({ token, workspace, logout }: {
       </header>
 
       <section className="resource-card agent-conversation" aria-label="Workspace assistant conversation">
+        {availabilityLoading ? <p className="agent-availability" role="status">Checking Agent availability…</p> : null}
+        {availability === false ? (
+          <p className="agent-availability" role="status">
+            Agent reasoning is disabled for this deployment. Other workspace features remain available.
+          </p>
+        ) : null}
+        {availabilityError ? (
+          <div className="inline-error" role="alert">
+            <p>{availabilityError}</p>
+            <button className="secondary-button" onClick={() => {
+              setAvailabilityLoading(true);
+              setAvailabilityError('');
+              setAvailabilityAttempt((value) => value + 1);
+            }} type="button">
+              Retry availability check
+            </button>
+          </div>
+        ) : null}
         {messages.length === 0 ? (
           <div className="agent-empty-state">
             <h2>What do you need to know or do?</h2>
@@ -194,16 +235,17 @@ function AgentChat({ token, workspace, logout }: {
           <span>Message OpsPilot</span>
           <textarea
             id="agent-message"
+            disabled={availabilityLoading || availability !== true}
             maxLength={4000}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder="Ask a question or describe a task…"
+            placeholder={availability === false ? 'Agent is disabled in this deployment' : 'Ask a question or describe a task…'}
             rows={3}
             value={draft}
           />
         </label>
         <div className="agent-composer-footer">
           <span>Workspace data stays scoped to {workspace.name}.</span>
-          <button className="primary-button" disabled={!draft.trim() || sending} type="submit">
+          <button className="primary-button" disabled={!draft.trim() || sending || availability !== true} type="submit">
             {sending ? 'Working…' : 'Send'}
           </button>
         </div>

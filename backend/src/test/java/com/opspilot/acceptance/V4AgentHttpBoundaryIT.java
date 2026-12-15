@@ -79,7 +79,8 @@ import org.testcontainers.utility.DockerImageName;
         "app.auth.rate-limit.ip.window=10m",
         "app.auth.rate-limit.account.max-attempts=1000",
         "app.auth.rate-limit.account.window=10m",
-        "app.knowledge.index-worker.enabled=false"
+        "app.knowledge.index-worker.enabled=false",
+        "app.agent.enabled=true"
 })
 @Import(V4AgentHttpBoundaryIT.TestClockConfiguration.class)
 class V4AgentHttpBoundaryIT {
@@ -151,6 +152,10 @@ class V4AgentHttpBoundaryIT {
         AuthenticatedUser owner = registerAndLogin("scoped-owner");
         long workspaceA = createWorkspace(owner.token(), "scope-a");
         long workspaceB = createWorkspace(owner.token(), "scope-b");
+        ResponseEntity<String> availability = getJson(
+                "/api/workspaces/" + workspaceA + "/agent/status", owner.token());
+        assertThat(availability.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(json(availability).path("enabled").asBoolean()).isTrue();
         long projectA = createProject(owner.token(), workspaceA, "Launch A");
         long projectB = createProject(owner.token(), workspaceB, "Launch B");
         long taskA = createTask(owner.token(), projectA, "Workspace A task");
@@ -553,6 +558,11 @@ class V4AgentHttpBoundaryIT {
 
     private ResponseEntity<String> postEmpty(String path, String token) {
         RequestEntity<Void> request = new RequestEntity<>(bearer(token), HttpMethod.POST, uri(path));
+        return http.exchange(request, String.class);
+    }
+
+    private ResponseEntity<String> getJson(String path, String token) {
+        RequestEntity<Void> request = new RequestEntity<>(bearer(token), HttpMethod.GET, uri(path));
         return http.exchange(request, String.class);
     }
 

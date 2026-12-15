@@ -16,7 +16,7 @@ const authState = vi.hoisted(() => ({
 
 vi.mock('../auth/useAuth', () => ({ useAuth: () => authState }));
 vi.mock('../../api/agent', () => ({
-  agentApi: { chat: vi.fn(), confirm: vi.fn(), cancel: vi.fn() },
+  agentApi: { status: vi.fn(), chat: vi.fn(), confirm: vi.fn(), cancel: vi.fn() },
 }));
 
 const api = vi.mocked(agentApi);
@@ -39,6 +39,7 @@ function renderAgent() {
 describe('Agent page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    api.status.mockResolvedValue({ enabled: true });
     api.chat.mockResolvedValue({ status: 'ANSWERED', answer: 'I found the runbook.', requestId: 'request-1', tools: [], pendingAction: null, clarification: null, references: [] });
     api.confirm.mockResolvedValue({
       status: 'EXECUTED', replayed: false,
@@ -51,6 +52,10 @@ describe('Agent page', () => {
 
   afterEach(cleanup);
 
+  async function waitForAgentReady(): Promise<void> {
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Message OpsPilot' })).toBeEnabled());
+  }
+
   it('sends a workspace scoped turn and renders a safe markdown answer', async () => {
     const user = userEvent.setup();
     api.chat.mockResolvedValueOnce({
@@ -59,6 +64,7 @@ describe('Agent page', () => {
       pendingAction: null, clarification: null, references: [],
     });
     renderAgent();
+    await waitForAgentReady();
 
     await user.type(screen.getByRole('textbox', { name: 'Message OpsPilot' }), 'Find the runbook');
     await user.click(screen.getByRole('button', { name: 'Send' }));
@@ -76,6 +82,7 @@ describe('Agent page', () => {
       pendingAction: preview, clarification: null, references: [],
     });
     renderAgent();
+    await waitForAgentReady();
 
     await user.type(screen.getByRole('textbox', { name: 'Message OpsPilot' }), 'Create a task to review the deployment checklist');
     await user.click(screen.getByRole('button', { name: 'Send' }));
@@ -97,6 +104,7 @@ describe('Agent page', () => {
       references: [],
     });
     renderAgent();
+    await waitForAgentReady();
     await user.type(screen.getByRole('textbox', { name: 'Message OpsPilot' }), 'Create a task in Launch');
     await user.click(screen.getByRole('button', { name: 'Send' }));
     await user.click(await screen.findByRole('button', { name: /Launch/ }));
@@ -109,6 +117,7 @@ describe('Agent page', () => {
       status: 'ANSWERED', answer: 'Recovered.', requestId: 'request-4', tools: [], pendingAction: null, clarification: null, references: [],
     });
     renderAgent();
+    await waitForAgentReady();
     await user.type(screen.getByRole('textbox', { name: 'Message OpsPilot' }), 'Check tasks');
     await user.click(screen.getByRole('button', { name: 'Send' }));
     await screen.findByRole('alert');
@@ -116,5 +125,26 @@ describe('Agent page', () => {
     await waitFor(() => expect(api.chat).toHaveBeenCalledTimes(2));
     expect(api.chat.mock.calls[1].slice(0, 4)).toEqual(api.chat.mock.calls[0].slice(0, 4));
     expect(await screen.findByText('Recovered.')).toBeInTheDocument();
+  });
+
+  it('shows the backend disabled state and prevents a chat request', async () => {
+    api.status.mockResolvedValueOnce({ enabled: false });
+    renderAgent();
+
+    expect(await screen.findByText(/Agent reasoning is disabled for this deployment/)).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Message OpsPilot' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    expect(api.chat).not.toHaveBeenCalled();
+  });
+
+  it('lets the user retry availability after the status request fails', async () => {
+    api.status.mockRejectedValueOnce({ status: 503, message: 'Agent service is unavailable' })
+      .mockResolvedValueOnce({ enabled: true });
+    renderAgent();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Agent service is unavailable');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry availability check' }));
+    await waitForAgentReady();
+    expect(api.status).toHaveBeenCalledTimes(2);
   });
 });
