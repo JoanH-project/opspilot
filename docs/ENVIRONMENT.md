@@ -65,4 +65,21 @@ Activate with `SPRING_PROFILES_ACTIVE=prod`. Production requires explicit DB and
 | `METRICS_USERNAME`, `METRICS_PASSWORD` | Required | Protected Prometheus endpoint credentials |
 | `MANAGEMENT_SERVER_ADDRESS`, `MANAGEMENT_SERVER_PORT` | address required, port `8081` | Private management listener |
 
+## V3 Knowledge and V4/V5 Agent (local Compose)
+
+The V3/V4 Compose stack reads `.env.v3`. Keep that file local and mode-restricted. `APP_AGENT_ENABLED` is enforced by Spring and defaults to `false`; the UI setting alone cannot enable model calls. Do not enable the Agent until a local model passes the frozen quality and security gates on the target hardware. V3 Knowledge retrieval and its answer model remain independent of the Agent switch.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AI_AGENT_MODEL` | `qwen3:4b` in Compose | Local Ollama model for Agent reasoning. This default is an unqualified placeholder on an 8 GB host. It is not pulled automatically. |
+| `AI_AGENT_DECISION_MODE` | `native_tools` | `native_tools` or `json_schema`; both outputs pass shared Pydantic and Spring validation. |
+| `AI_AGENT_CONTEXT_BUDGET` | `12000` | Approximate character budget including the system policy. Range 2,000–16,000. |
+| `AI_AGENT_CONNECT_RETRIES` | `1` | Maximum retries for connection-establishment failures only. Inference and write operations are not retried. |
+| `AI_OTEL_EXPORTER_OTLP_ENDPOINT` | unset | Optional OTLP HTTP trace endpoint for FastAPI and Ollama client spans. |
+| `APP_AGENT_ENABLED` | `false` | Backend-enforced Agent feature switch. |
+| `TRACE_SAMPLE_RATE` | `0.0` | Spring server/client trace sampling probability. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://jaeger:4318/v1/traces` | Spring OTLP HTTP endpoint. No traces are exported while sampling is zero. |
+
+The optional Jaeger viewer is started only with the `observability` Compose profile and stores traces in memory. Its ports bind to loopback. See [V5 observability](V5_OBSERVABILITY.md), [V5 model capacity](V5_MODEL_CAPACITY.md), and [V5 acceptance](V5_ACCEPTANCE.md).
+
 Development-only limiter switches, metrics credentials, JDBC flags, and the JWT fallback are defined in `application.yml`; production overrides them in `application-prod.yml`. See [V2 production backend](V2_PRODUCTION_BACKEND.md) for commands, operational behavior, and proxy guidance.

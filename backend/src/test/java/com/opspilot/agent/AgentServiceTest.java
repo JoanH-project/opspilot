@@ -19,6 +19,7 @@ import java.util.UUID;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opspilot.workspace.WorkspaceAccessService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +29,7 @@ class AgentServiceTest {
     private final AgentToolService tools = mock(AgentToolService.class);
     private final WorkspaceAccessService access = mock(WorkspaceAccessService.class);
     private final AgentService service = new AgentService(
-            ai, tools, new ObjectMapper(), new SimpleMeterRegistry(), access);
+            ai, tools, new ObjectMapper(), new SimpleMeterRegistry(), ObservationRegistry.create(), access);
 
     @BeforeEach
     void allowWorkspaceMember() {
@@ -124,7 +125,8 @@ class AgentServiceTest {
 
         ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.forClass((Class) List.class);
         verify(ai, times(2)).decide(messages.capture());
-        assertEquals("Find the runbook", messages.getAllValues().getFirst().getFirst().get("content"));
+        assertEquals("CURRENT_USER_REQUEST: Find the runbook",
+                messages.getAllValues().getFirst().getFirst().get("content"));
         assertFalse(messages.getAllValues().getFirst().stream()
                 .anyMatch(message -> String.valueOf(message.get("content")).contains("The task was created")));
         assertTrue(messages.getAllValues().getLast().stream().anyMatch(message ->
@@ -155,6 +157,55 @@ class AgentServiceTest {
         verify(tools).execute("search_documents", Map.of("query", "runbook"), 7L, 9L, turnId);
         verify(tools).execute("create_task", createArguments, 7L, 9L, turnId);
         verify(ai, times(1)).decide(any());
+    }
+
+    @Test
+    void contextCompactionKeepsCurrentRequestAndNewestToolResultWithinBudget() {
+        String turnId = UUID.randomUUID().toString();
+        List<AgentHistoryMessage> history = List.of(
+                new AgentHistoryMessage(AgentRole.USER, "old context 1 ".repeat(250)),
+                new AgentHistoryMessage(AgentRole.USER, "old context 2 ".repeat(250)),
+                new AgentHistoryMessage(AgentRole.USER, "old context 3 ".repeat(250)),
+                new AgentHistoryMessage(AgentRole.USER, "old context 4 ".repeat(250)),
+                new AgentHistoryMessage(AgentRole.USER, "recent context ".repeat(250)));
+        AgentChatRequest request = new AgentChatRequest(turnId, history, "Find current tasks");
+
+        when(ai.decide(any())).thenReturn(
+                new AgentAiClient.DecisionResponse("TOOL_CALLS", "", List.of(
+                        new AgentAiClient.ToolCall("call_docs", "search_documents",
+                                Map.of("query", "runbook")))),
+                new AgentAiClient.DecisionResponse("TOOL_CALLS", "", List.of(
+                        new AgentAiClient.ToolCall("call_tasks", "query_tasks", Map.of()))),
+                new AgentAiClient.DecisionResponse("FINAL", "Done.", null));
+        when(tools.execute("search_documents", Map.of("query", "runbook"), 7L, 9L, turnId))
+                .thenReturn(AgentToolOutcome.result(
+                        Map.of("results", List.of(Map.of("excerpt", "A".repeat(9000)))),
+                        "Found the runbook"));
+        when(tools.execute("query_tasks", Map.of(), 7L, 9L, turnId))
+                .thenReturn(AgentToolOutcome.result(
+                        Map.of("tasks", List.of(Map.of("summary", "B".repeat(9000)))),
+                        "Found current tasks"));
+
+        AgentChatResponse response = service.chat(7L, 9L, request);
+
+        assertEquals("ANSWERED", response.status());
+        ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.forClass((Class) List.class);
+        verify(ai, times(3)).decide(messages.capture());
+        List<Map<String, Object>> beforeFirstTool = messages.getAllValues().getFirst();
+        List<Map<String, Object>> afterCompaction = messages.getAllValues().getLast();
+        assertTrue(beforeFirstTool.stream().anyMatch(message ->
+                String.valueOf(message.get("content")).contains("CURRENT_USER_REQUEST: Find current tasks")));
+        assertTrue(beforeFirstTool.stream().noneMatch(message ->
+                String.valueOf(message.get("content")).contains("old context 1")));
+        assertTrue(afterCompaction.stream().anyMatch(message ->
+                String.valueOf(message.get("content")).contains("B".repeat(100))));
+        assertFalse(afterCompaction.stream().anyMatch(message ->
+                String.valueOf(message.get("content")).contains("A".repeat(100))));
+        assertEquals(1, afterCompaction.stream().filter(message -> "tool".equals(message.get("role"))).count());
+        assertFalse(afterCompaction.stream().anyMatch(message ->
+                String.valueOf(message.get("content")).contains("context_truncated")));
+        assertTrue(afterCompaction.stream().mapToInt(message ->
+                String.valueOf(message.get("content")).length()).sum() <= 16_000);
     }
 
     @Test

@@ -123,9 +123,8 @@ Copy `.env.v3.example` to the ignored `.env.v3` file once and reuse it on restar
 ```bash
 docker compose --env-file .env.v3 -f docker-compose.v3.yml up -d --build
 docker compose --env-file .env.v3 -f docker-compose.v3.yml ps
-# Pull both local models once; model data stays in its named V3 volume.
+# Pull the local Knowledge answer model once; model data stays in its named V3 volume.
 docker compose --env-file .env.v3 -f docker-compose.v3.yml exec ollama ollama pull qwen2.5:1.5b-instruct
-docker compose --env-file .env.v3 -f docker-compose.v3.yml exec ollama ollama pull qwen3:4b
 curl http://localhost:8084/api/health
 ```
 
@@ -138,7 +137,9 @@ cd frontend
 VITE_API_BASE_URL=http://localhost:8084 npm run dev
 ```
 
-Open `http://localhost:5173/app/<workspaceId>/knowledge` for V3 or `/app/<workspaceId>/agent` for the V4 Agent. The Agent can search current workspace documents, tasks, and members. Create/update actions remain previews until confirmed in the UI. Stop only the isolated V3/V4 stack with `docker compose --env-file .env.v3 -f docker-compose.v3.yml down`; this keeps named volumes. Do not use `down -v`, `docker volume prune`, or generic container cleanup. See [V4 local setup](docs/V4_ARCHITECTURE.md) and the V3 service boundaries in [docs/V3_ARCHITECTURE.md](docs/V3_ARCHITECTURE.md).
+Open `http://localhost:5173/app/<workspaceId>/knowledge` for V3. The V4 Agent entry remains disabled by default. V4 model-quality gates are unmet on the tested 8 GB M1 host. Do not pull Qwen3 4B there. Enable Agent reasoning only on a measured, isolated runtime after qualifying a local model against the unchanged holdout and generalization suites. The Agent implementation can search current workspace documents, tasks, and members, and create/update actions remain previews until confirmed in the UI. Stop only the isolated V3/V4 stack with `docker compose --env-file .env.v3 -f docker-compose.v3.yml down`; this keeps named volumes. Do not use `down -v`, `docker volume prune`, or generic container cleanup. See [V4 local setup](docs/V4_ARCHITECTURE.md), [V5 local evaluation](docs/V5_EVALUATION.md), and the V3 service boundaries in [docs/V3_ARCHITECTURE.md](docs/V3_ARCHITECTURE.md).
+
+V5 adds local evaluation and opt-in tracing. `APP_AGENT_ENABLED=false` remains the backend default. Trace sampling also defaults to `0.0`; the optional Jaeger viewer is isolated behind the `observability` Compose profile. See [V5 acceptance](docs/V5_ACCEPTANCE.md) for the engineering and model-quality split.
 
 ## Register, log in, and get the current user
 

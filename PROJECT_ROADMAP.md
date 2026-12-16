@@ -1,10 +1,10 @@
 # OpsPilot — Project Roadmap & Team Guide
 
 > **Updated:** 2026-12-15
-> **Current Milestone:** V4 engineering release candidate; model quality blocked
-> **Overall Progress:** V1–V3 are merged into `main`; V3 merge commit is `f757650e4c8806720d87faec0c302ef58f39b0b9`. V4 remains on Draft PR #11. Tool schemas, server-side untrusted-result handling, default-off gating, and deterministic write authorization are verified. The real-model thresholds remain unmet. Real browser authentication, workspace scope, Knowledge citations, route refresh, and the 3-viewport layout matrix passed. The model-dependent browser write flow was not repeated after the isolated AI container was OOM-killed. Do not merge or start V5 without Owner review.
-> **Current Sprint:** V4 workspace-scoped Agent with confirmed task writes
-> **Next Major Milestone:** Owner decision on the constrained V4 engineering candidate with Agent reasoning disabled by default. Keep PR #11 Draft until that decision; do not start V5.
+> **Current Milestone:** V5 AI Engineering on `feat/v5-ai-engineering`
+> **Overall Progress:** V1–V4 are merged into `main`. V4 PR #11 merged at `e9c95b8bb7c9a043a74e799ac0f2ce0bac563349` as a default-off engineering release candidate. Its real-model accuracy and request-success gates remain unmet and unchanged. V5 implements local evaluation tooling, structured decision modes, bounded context processing, failure classification, and opt-in tracing. V5 engineering acceptance and the latest model-quality decision are tracked separately in `docs/V5_ACCEPTANCE.md`.
+> **Current Sprint:** V5 evaluation, context, reliability, and observability engineering
+> **Next Major Milestone:** Owner review of the V5 Draft PR. Do not start V6 or enable the Agent by default until an eligible local model passes the frozen quality and safety gates.
 
 ## 1. Project goal
 
@@ -36,7 +36,8 @@ The final goal is **not** a chat UI with an LLM attached. The AI layer must oper
 | 8 | Activity Logs + Dashboard Aggregation | ✅ Complete |
 | V2 | Production configuration / Redis auth protection / observability / service reliability | ✅ Complete and merged through PR #9; see `docs/V2_ACCEPTANCE.md` |
 | V3 | Local workspace knowledge retrieval and grounded answers | ✅ Merged to `main` in PR #10; see `docs/V3_ACCEPTANCE.md` |
-| V4 | Workspace-scoped Agent and native tool calling | 🚧 BLOCKED / PR #11 Draft; see `docs/V4_ACCEPTANCE.md` |
+| V4 | Workspace-scoped Agent and native tool calling | ✅ Restricted engineering release merged in PR #11; model quality blocked; see `docs/V4_ACCEPTANCE.md` |
+| V5 | Agent/RAG evaluation, structured decisions, context engineering, tracing, and failure recovery | 🚧 In progress on `feat/v5-ai-engineering`; see `docs/V5_ACCEPTANCE.md` |
 
 Phases 1–8 have been:
 - implemented,
@@ -48,7 +49,7 @@ Phases 1–8 have been:
 
 Phase 8 has been implemented, automatically tested, verified against real MySQL/Flyway V7, and exercised through JWT-authenticated HTTP flows. Verified behavior includes transactional activity recording, feed limits and ordering, dashboard aggregation, overdue-task rules, archive idempotency, tenant isolation, and persisted activity rows.
 
-The V1 backend feature implementation is complete and merged. Its API contract is frozen for V1. V2 and V3 are merged; V4 is the active milestone.
+The V1 backend feature implementation is complete and merged. Its API contract is frozen for V1. V2–V4 are merged; V5 is the active milestone.
 
 The Phase 1–8 backend API contract is frozen for V1 except for bug fixes or explicitly agreed contract changes. The shared frontend reference is `docs/API_CONTRACT.md`.
 
@@ -125,8 +126,11 @@ Spring verifies workspace + ACTIVE document + current revision
    ↓
 Local Ollama answer with verified citations
 
----------------- V4 Agent (in progress) ----------------
-Agent tools → Evaluation / Observability → MCP / Memory
+---------------- V4 Agent (merged, default off) ----------------
+Agent tools → Spring authorization and confirmation
+
+---------------- V5 AI Engineering (current) ----------------
+Frozen evaluation → Structured decisions → Context budgets → Tracing / recovery
 ```
 
 ## 5. Version roadmap
@@ -153,7 +157,7 @@ Goal: a complete demonstrable product.
 - Frontend/backend integration
 - Docker-based local demo
 
-**Current version: V1 complete and frozen; V2 merged; V3 Knowledge/RAG is merged; V4 is an engineering release candidate with model quality blocked.**
+**Current version: V1 complete and frozen; V2–V4 merged; V5 AI Engineering is active. The V4 Agent remains disabled by default while model quality is blocked.**
 
 ### V2 — Production Backend
 
@@ -174,9 +178,9 @@ No queue, async job, SSE, broad caching, Kubernetes, cloud service, or AI behavi
 
 ### V4 — Agent
 
-**Status: `V4_ENGINEERING_RELEASE_CANDIDATE / MODEL_QUALITY_BLOCKED`.** V4 has five allowlisted workspace tools, a local-model decision endpoint, and persisted previews for confirmed task writes. The schema supports member listing and due-date ranges, and Spring constructs final answers from verified execution receipts rather than model prose. The real FastAPI/Ollama Qwen2.5 1.5B evaluation scored 15/24 and 19/24 correct tool selections, with 75% and 87.5% request success. Qwen3 1.7B Q4 scored 18/24 and 15/24; Q8 was stopped after 13 cases because the observed run could not reach the original gate and had a 394-second P95. Qwen3 4B was not retried. On 2026-12-15 the live AI container was OOM-killed during inference. The backend Agent switch now defaults off and was verified through the real browser and API. Java passes 77 unit and 17 Testcontainers integration tests; Python passes all 32 tests plus lock/Ruff; Frontend passes 38 tests, lint, and build. The real browser matrix covered login, logout, invalid JWT, delayed Workspace switching, document indexing and citation navigation, refresh, and Desktop/Tablet/Mobile routes. Preview/confirm/cancel and other pending-action paths are covered by deterministic Spring/MySQL tests, but were not repeated through a live model in this closure. Keep PR #11 Draft pending Owner decision. Do not merge or start V5 without approval. See [docs/V4_ACCEPTANCE.md](docs/V4_ACCEPTANCE.md), [the model evaluation](docs/V4_AGENT_EVALUATION.md), and [browser evidence](docs/evaluation/v4-browser-acceptance-2026-12-15.json).
+**Status: merged as a restricted engineering release in PR #11 at `e9c95b8bb7c9a043a74e799ac0f2ce0bac563349`, with Agent reasoning disabled by default.** The merged implementation retains five allowlisted workspace tools, strict Spring authorization, persisted previews, explicit confirmation, and idempotent writes. Model quality remains below gate. The Qwen2.5 1.5B results were 15/24 and 19/24 correct tool selections with 75% and 87.5% request success. Qwen3 1.7B Q4 scored 18/24 and 15/24; Q8 was stopped after 13 cases with 6 correct and a 394-second P95. Qwen3 4B was not retried. The live AI container was OOM-killed during the prior inference run. Preserve these results and thresholds. See [V4 acceptance](docs/V4_ACCEPTANCE.md) and [the model evaluation](docs/V4_AGENT_EVALUATION.md).
 
-Agent works through real OpsPilot business capabilities and permissions.
+The V4 Agent can use real OpsPilot business capabilities when explicitly enabled with a qualified local model. The backend still enforces business permissions.
 
 Initial tools may include:
 
@@ -191,6 +195,8 @@ search_members()
 The Agent must not bypass RBAC/service rules by directly changing database state.
 
 ### V5 — AI Engineering
+
+**Status: in progress on `feat/v5-ai-engineering`, based on the merged V4 SHA above.** V5 adds repeatable offline evaluation entry points, native-tool and JSON-Schema decision formats with shared Pydantic validation, context budgeting that includes tool-call payloads, finite transport recovery, sanitized failure classification, Micrometer/OpenTelemetry traces and token metrics when Ollama reports them. Agent and trace sampling remain off by default. V5 does not implement MCP, persistent memory, or a UI redesign. See [V5 acceptance](docs/V5_ACCEPTANCE.md).
 
 Focus:
 - Evaluation

@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +14,10 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://ollama:11434"
     ollama_model: str = "qwen2.5:1.5b-instruct"
     agent_model: str = "qwen3:4b"
+    agent_decision_mode: Literal["native_tools", "json_schema"] = "native_tools"
+    agent_context_budget: int = Field(default=12_000, ge=2_000, le=16_000)
+    agent_connect_retries: int = Field(default=1, ge=0, le=1)
+    otel_exporter_otlp_endpoint: str | None = None
     embedding_model: str = "intfloat/multilingual-e5-small"
     embedding_revision: str = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
     model_cache_dir: str = "/var/cache/huggingface"

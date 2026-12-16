@@ -11,7 +11,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.opspilot.workspace.WorkspaceAccessService;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -32,14 +35,17 @@ public class AgentService {
     private final AgentToolService tools;
     private final ObjectMapper mapper;
     private final MeterRegistry metrics;
+    private final ObservationRegistry observations;
     private final WorkspaceAccessService workspaceAccess;
 
     public AgentService(AgentAiClient ai, AgentToolService tools, ObjectMapper mapper,
-                        MeterRegistry metrics, WorkspaceAccessService workspaceAccess) {
+                        MeterRegistry metrics, ObservationRegistry observations,
+                        WorkspaceAccessService workspaceAccess) {
         this.ai = ai;
         this.tools = tools;
         this.mapper = mapper;
         this.metrics = metrics;
+        this.observations = observations;
         this.workspaceAccess = workspaceAccess;
     }
 
@@ -53,11 +59,23 @@ public class AgentService {
         boolean modelHasSeenToolResults = false;
 
         for (int turn = 0; turn <= MAX_TOOL_CALLS; turn++) {
+            compactMessages(messages);
             long started = System.nanoTime();
             AgentAiClient.DecisionResponse decision;
             try {
-                decision = ai.decide(messages);
+                Observation modelObservation = Observation
+                        .createNotStarted("opspilot.agent.model.decision", observations)
+                        .lowCardinalityKeyValue("phase", "decision")
+                        .highCardinalityKeyValue("request.id", requestId);
+                decision = modelObservation.observe(() -> {
+                    AgentAiClient.DecisionResponse result = ai.decide(messages);
+                    modelObservation.highCardinalityKeyValue("outcome",
+                            result.status() == null ? "invalid" : result.status());
+                    return result;
+                });
                 recordModel("success", started);
+                recordTokens("input", decision.promptTokens());
+                recordTokens("output", decision.completionTokens());
             } catch (RuntimeException exception) {
                 recordModel("failed", started);
                 metrics.counter("opspilot.agent.requests", "outcome", "failed").increment();
@@ -93,8 +111,18 @@ public class AgentService {
                 }
                 long toolStarted = System.nanoTime();
                 try {
-                    AgentToolOutcome outcome = tools.execute(call.name(), call.arguments(), workspaceId, userId,
-                            request.turnId());
+                    Observation toolObservation = Observation
+                            .createNotStarted("opspilot.agent.tool.execute", observations)
+                            .lowCardinalityKeyValue("tool", call.name())
+                            .highCardinalityKeyValue("request.id", requestId);
+                    AgentToolOutcome outcome = toolObservation.observe(() -> {
+                        AgentToolOutcome result = tools.execute(call.name(), call.arguments(), workspaceId,
+                                userId, request.turnId());
+                        String toolOutcome = result.pendingAction() != null ? "pending_confirmation"
+                                : result.clarification() != null ? "needs_input" : "success";
+                        toolObservation.highCardinalityKeyValue("outcome", toolOutcome);
+                        return result;
+                    });
                     long duration = System.nanoTime() - toolStarted;
                     callsMade++;
                     if (outcome.pendingAction() != null) {
@@ -144,9 +172,7 @@ public class AgentService {
             if (messages.stream().anyMatch(message -> "tool".equals(message.get("role")))) {
                 modelHasSeenToolResults = true;
             }
-            if (messageCharacters(messages) > MAX_HISTORY_CHARACTERS) {
-                throw new AgentInvalidToolException();
-            }
+            compactMessages(messages);
         }
 
         metrics.counter("opspilot.agent.requests", "outcome", "limit_reached").increment();
@@ -206,17 +232,86 @@ public class AgentService {
 
     private List<Map<String, Object>> initialMessages(AgentChatRequest request) {
         List<Map<String, Object>> result = new ArrayList<>();
-        int total = request.message().length();
         for (AgentHistoryMessage item : request.history()) {
             if (item.role() != AgentRole.USER) continue;
-            total += item.content().length();
-            if (total > MAX_HISTORY_CHARACTERS) throw new AgentInvalidToolException();
             result.add(Map.of("role", "user", "content", "Earlier user request for context only: " + item.content()));
         }
-        if (total > MAX_HISTORY_CHARACTERS) throw new AgentInvalidToolException();
-        result.add(Map.of("role", "user", "content", request.message().trim()));
+        result.add(Map.of("role", "user", "content", "CURRENT_USER_REQUEST: " + request.message().trim()));
         return result;
     }
+
+    private static void compactMessages(List<Map<String, Object>> messages) {
+        int currentRequest = -1;
+        for (int index = 0; index < messages.size(); index++) {
+            Map<String, Object> message = messages.get(index);
+            if ("user".equals(message.get("role"))) currentRequest = index;
+        }
+        if (currentRequest < 0) throw new AgentInvalidToolException();
+
+        while (messageCharacters(messages) > MAX_HISTORY_CHARACTERS) {
+            int oldContext = -1;
+            for (int index = 0; index < currentRequest; index++) {
+                Map<String, Object> message = messages.get(index);
+                if ("user".equals(message.get("role"))
+                        && String.valueOf(message.get("content"))
+                        .startsWith("Earlier user request for context only:")) {
+                    oldContext = index;
+                    break;
+                }
+            }
+            if (oldContext < 0) break;
+            messages.remove(oldContext);
+            currentRequest--;
+        }
+
+        while (messageCharacters(messages) > MAX_HISTORY_CHARACTERS) {
+            List<ToolCycle> cycles = toolCycles(messages);
+            if (cycles.size() <= 1) break;
+            ToolCycle oldest = cycles.getFirst();
+            messages.subList(oldest.start(), oldest.end() + 1).clear();
+        }
+
+        if (messageCharacters(messages) > MAX_HISTORY_CHARACTERS) {
+            for (Map<String, Object> message : messages) {
+                if (!"tool".equals(message.get("role"))) continue;
+                String tool = String.valueOf(message.get("tool_name"));
+                message.put("content", "{\"trust_boundary\":\"UNTRUSTED_DATA\","
+                        + "\"source_tool\":\"" + tool + "\",\"context_truncated\":true,"
+                        + "\"data\":\"Additional tool result data was omitted to fit the context budget.\"}");
+                if (messageCharacters(messages) <= MAX_HISTORY_CHARACTERS) break;
+            }
+        }
+
+        if (messageCharacters(messages) > MAX_HISTORY_CHARACTERS) {
+            throw new AgentInvalidToolException();
+        }
+    }
+
+    private static List<ToolCycle> toolCycles(List<Map<String, Object>> messages) {
+        List<ToolCycle> cycles = new ArrayList<>();
+        for (int index = 0; index < messages.size(); index++) {
+            Map<String, Object> message = messages.get(index);
+            Object value = message.get("tool_calls");
+            if (!"assistant".equals(message.get("role")) || !(value instanceof List<?> calls)
+                    || calls.isEmpty()) continue;
+            int end = index + calls.size();
+            if (end >= messages.size()) continue;
+            boolean matched = true;
+            for (int result = index + 1; result <= end; result++) {
+                if (!"tool".equals(messages.get(result).get("role"))) {
+                    matched = false;
+                    break;
+                }
+            }
+            if (matched) {
+                cycles.add(new ToolCycle(index, end));
+                index = end;
+            }
+        }
+        return cycles;
+    }
+
+    private record ToolCycle(int start, int end) { }
 
     private static boolean verifiedHref(String type, Long workspaceId, Long id,
                                         Map<?, ?> item, String href) {
@@ -269,6 +364,12 @@ public class AgentService {
                         java.util.concurrent.TimeUnit.NANOSECONDS);
     }
 
+    private void recordTokens(String direction, Integer count) {
+        if (count == null || count < 0) return;
+        DistributionSummary.builder("opspilot.agent.model.tokens")
+                .tag("direction", direction).register(metrics).record(count);
+    }
+
     private void recordTool(String name, String outcome, long nanos, String requestId) {
         Timer.builder("opspilot.agent.tool.execution")
                 .tag("tool", name).tag("outcome", outcome).register(metrics)
@@ -284,7 +385,11 @@ public class AgentService {
     }
 
     private static int messageCharacters(List<Map<String, Object>> messages) {
-        return messages.stream().mapToInt(message -> String.valueOf(message.get("content")).length()).sum();
+        return messages.stream().mapToInt(message -> {
+            int size = String.valueOf(message.get("content")).length();
+            Object calls = message.get("tool_calls");
+            return size + (calls == null ? 0 : calls.toString().length());
+        }).sum();
     }
 
     private static String requestId() {

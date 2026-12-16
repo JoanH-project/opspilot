@@ -28,6 +28,7 @@ __pycache__/
 .venv/
 .pytest_cache/
 .ruff_cache/
+ai-service/evaluation/results/
 
 # Local tooling (not part of the repo)
 .tools/

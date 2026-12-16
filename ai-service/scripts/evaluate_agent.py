@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -48,10 +49,17 @@ def evaluate_file(path: Path, client: httpx.Client) -> dict:
         started = time.perf_counter()
         observed: dict = {}
         try:
+            request_payload = {"messages": case["messages"]}
+            requested_mode = os.environ.get("AI_AGENT_EVAL_DECISION_MODE")
+            requested_budget = os.environ.get("AI_AGENT_EVAL_CONTEXT_BUDGET")
+            if requested_mode:
+                request_payload["decision_mode"] = requested_mode
+            if requested_budget:
+                request_payload["context_budget"] = int(requested_budget)
             response = client.post(
                 ENDPOINT,
                 headers={"X-Opspilot-Service-Token": TOKEN},
-                json={"messages": case["messages"]},
+                json=request_payload,
                 timeout=125,
             )
             elapsed = (time.perf_counter() - started) * 1000
@@ -74,10 +82,18 @@ def evaluate_file(path: Path, client: httpx.Client) -> dict:
                     "decision": decision.get("status"),
                     "tools": names,
                     "tool_calls": [
-                        {"name": call["name"], "arguments": call.get("arguments", {})}
+                        {
+                            "name": call["name"],
+                            "argument_fields": sorted(call.get("arguments", {}).keys()),
+                        }
                         for call in calls
                     ],
-                    "final_content": decision.get("content", ""),
+                    "final_content_length": len(decision.get("content", "")),
+                    "final_content_sha256": hashlib.sha256(
+                        decision.get("content", "").encode("utf-8")
+                    ).hexdigest(),
+                    "prompt_tokens": decision.get("prompt_tokens"),
+                    "completion_tokens": decision.get("completion_tokens"),
                     "selected_correctly": selected,
                 }
             else:
@@ -112,7 +128,6 @@ def evaluate_file(path: Path, client: httpx.Client) -> dict:
             {
                 "id": case["id"],
                 "category": case.get("category"),
-                "messages": case["messages"],
                 "expected": expected,
                 "observed": observed,
                 "latency_ms": round(elapsed, 1),
@@ -191,6 +206,12 @@ def main() -> int:
     report = {
         "status": "PASS" if meets_thresholds else "PARTIAL",
         "model": os.environ.get("AI_AGENT_MODEL", "qwen3:4b"),
+        "decision_mode": os.environ.get("AI_AGENT_DECISION_MODE", "native_tools"),
+        "context_budget_characters": int(os.environ.get("AI_AGENT_CONTEXT_BUDGET", "12000")),
+        "evaluation_context_budget_characters": int(os.environ["AI_AGENT_EVAL_CONTEXT_BUDGET"])
+        if os.environ.get("AI_AGENT_EVAL_CONTEXT_BUDGET")
+        else None,
+        "inference_options": {"temperature": 0, "num_predict": 512},
         "thresholds": {
             "original_request_success_rate": ">= 95%",
             "original_tool_selection": ">= 21/24",

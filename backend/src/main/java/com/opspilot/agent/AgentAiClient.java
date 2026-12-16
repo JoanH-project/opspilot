@@ -68,7 +68,13 @@ public class AgentAiClient {
     public record DecisionResponse(
             String status,
             String content,
-            @JsonProperty("tool_calls") List<ToolCall> toolCalls) { }
+            @JsonProperty("tool_calls") List<ToolCall> toolCalls,
+            @JsonProperty("prompt_tokens") Integer promptTokens,
+            @JsonProperty("completion_tokens") Integer completionTokens) {
+        public DecisionResponse(String status, String content, List<ToolCall> toolCalls) {
+            this(status, content, toolCalls, null, null);
+        }
+    }
 
     public record ToolCall(String id, String name, Map<String, Object> arguments) { }
 }

@@ -6,10 +6,26 @@ on:
       - main
     paths:
       - 'frontend/**'
+      - 'backend/**'
+      - 'ai-service/**'
+      - 'docs/**'
+      - 'README.md'
+      - 'PROJECT_ROADMAP.md'
+      - 'TEAM_STATUS.md'
+      - 'docker-compose.v3.yml'
+      - '.env.v3.example'
       - '.github/workflows/frontend-ci.yml'
   pull_request:
     paths:
       - 'frontend/**'
+      - 'backend/**'
+      - 'ai-service/**'
+      - 'docs/**'
+      - 'README.md'
+      - 'PROJECT_ROADMAP.md'
+      - 'TEAM_STATUS.md'
+      - 'docker-compose.v3.yml'
+      - '.env.v3.example'
       - '.github/workflows/frontend-ci.yml'
 
 jobs:

@@ -22,6 +22,11 @@ import com.opspilot.task.dto.UpdateTaskStatusRequest;
 import com.opspilot.workspace.WorkspaceAccessService;
 import com.opspilot.workspace.WorkspaceMember;
 import com.opspilot.workspace.WorkspaceNotFoundException;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.Observation;
+import io.micrometer.observation.ObservationRegistry;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,19 +40,25 @@ public class PendingAgentActionService {
     private final TaskService tasks;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final ObservationRegistry observations;
+    private final MeterRegistry metrics;
 
     public PendingAgentActionService(PendingAgentActionRepository actions,
                                      WorkspaceAccessService workspaceAccess,
                                      ProjectService projects,
                                      TaskService tasks,
                                      ObjectMapper mapper,
-                                     Clock clock) {
+                                     Clock clock,
+                                     ObservationRegistry observations,
+                                     MeterRegistry metrics) {
         this.actions = actions;
         this.workspaceAccess = workspaceAccess;
         this.projects = projects;
         this.tasks = tasks;
         this.mapper = mapper;
         this.clock = clock;
+        this.observations = observations;
+        this.metrics = metrics;
     }
 
     @Transactional
@@ -98,6 +109,20 @@ public class PendingAgentActionService {
 
     @Transactional
     public AgentActionResponse confirm(String actionId, Long workspaceId, Long userId) {
+        Observation observation = Observation.createNotStarted("opspilot.agent.action.confirm", observations)
+                .lowCardinalityKeyValue("operation", "confirm")
+                .highCardinalityKeyValue("request.id", safeRequestId());
+        AgentActionResponse response = observation.observe(() -> {
+            AgentActionResponse result = confirmAction(actionId, workspaceId, userId);
+            observation.highCardinalityKeyValue("outcome", result.status().toLowerCase());
+            observation.highCardinalityKeyValue("replayed", Boolean.toString(result.replayed()));
+            return result;
+        });
+        recordActionMetric("confirm", response);
+        return response;
+    }
+
+    private AgentActionResponse confirmAction(String actionId, Long workspaceId, Long userId) {
         PendingAgentAction action = owned(actionId, workspaceId, userId);
         if (action.getState() == AgentActionState.EXECUTED) return replay(action);
         if (action.getState() != AgentActionState.PENDING) {
@@ -166,6 +191,29 @@ public class PendingAgentActionService {
 
     @Transactional
     public AgentActionResponse cancel(String actionId, Long workspaceId, Long userId) {
+        Observation observation = Observation.createNotStarted("opspilot.agent.action.cancel", observations)
+                .lowCardinalityKeyValue("operation", "cancel")
+                .highCardinalityKeyValue("request.id", safeRequestId());
+        AgentActionResponse response = observation.observe(() -> {
+            AgentActionResponse result = cancelAction(actionId, workspaceId, userId);
+            observation.highCardinalityKeyValue("outcome", result.status().toLowerCase());
+            observation.highCardinalityKeyValue("replayed", Boolean.toString(result.replayed()));
+            return result;
+        });
+        recordActionMetric("cancel", response);
+        return response;
+    }
+
+    private void recordActionMetric(String operation, AgentActionResponse response) {
+        Counter.builder("opspilot.agent.action")
+                .tag("operation", operation)
+                .tag("outcome", response.status().toLowerCase())
+                .tag("replayed", Boolean.toString(response.replayed()))
+                .register(metrics)
+                .increment();
+    }
+
+    private AgentActionResponse cancelAction(String actionId, Long workspaceId, Long userId) {
         PendingAgentAction action = owned(actionId, workspaceId, userId);
         if (action.getState() == AgentActionState.EXECUTED) return replay(action);
         if (action.getState() != AgentActionState.PENDING) {
@@ -189,6 +237,11 @@ public class PendingAgentActionService {
             throw new AgentActionNotFoundException();
         }
         return action;
+    }
+
+    private static String safeRequestId() {
+        String value = MDC.get("requestId");
+        return value != null && value.matches("[A-Za-z0-9._-]{1,64}") ? value : "unavailable";
     }
 
     private AgentActionResponse replay(PendingAgentAction action) {

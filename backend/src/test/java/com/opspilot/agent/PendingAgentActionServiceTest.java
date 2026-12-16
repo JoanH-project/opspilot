@@ -27,6 +27,9 @@ import com.opspilot.task.dto.UpdateTaskStatusRequest;
 import com.opspilot.workspace.WorkspaceAccessService;
 import com.opspilot.workspace.WorkspaceMember;
 import com.opspilot.workspace.WorkspaceNotFoundException;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
 import org.junit.jupiter.api.Test;
 
 class PendingAgentActionServiceTest {
@@ -36,8 +39,10 @@ class PendingAgentActionServiceTest {
     private final ProjectService projects = mock(ProjectService.class);
     private final TaskService tasks = mock(TaskService.class);
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+    private final MeterRegistry metrics = new SimpleMeterRegistry();
     private final PendingAgentActionService service = new PendingAgentActionService(
-            actions, access, projects, tasks, mapper, Clock.fixed(NOW, ZoneOffset.UTC));
+            actions, access, projects, tasks, mapper, Clock.fixed(NOW, ZoneOffset.UTC),
+            ObservationRegistry.create(), metrics);
 
     @Test
     void expiredActionIsConsumedWithoutCallingBusinessServices() {
@@ -48,6 +53,9 @@ class PendingAgentActionServiceTest {
 
         assertEquals("EXPIRED", response.status());
         assertEquals(AgentActionState.EXPIRED, action.getState());
+        assertEquals(1.0, metrics.get("opspilot.agent.action")
+                .tag("operation", "confirm").tag("outcome", "expired")
+                .tag("replayed", "false").counter().count());
         verify(actions).saveAndFlush(action);
         verify(access, never()).requireMembership(any(), any());
         verify(projects, never()).lockForAgentAction(any(), any(), any());
@@ -64,6 +72,9 @@ class PendingAgentActionServiceTest {
 
         assertEquals("STALE", response.status());
         assertEquals(AgentActionState.STALE, action.getState());
+        assertEquals(1.0, metrics.get("opspilot.agent.action")
+                .tag("operation", "confirm").tag("outcome", "stale")
+                .tag("replayed", "false").counter().count());
         verify(actions).saveAndFlush(action);
         verify(projects, never()).lockForAgentAction(any(), any(), any());
     }
