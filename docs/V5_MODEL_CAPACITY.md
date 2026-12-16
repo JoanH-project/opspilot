@@ -25,6 +25,8 @@ The current Docker VM/container snapshot was:
 
 This is a live usage sample, not a peak. It was collected without stopping, restarting, pruning, or changing any of these services or volumes.
 
+The existing `opspilot_v3_ai_model_cache` volume was measured at 470.7 MiB and mounted read-only for one isolated V5 RAG attempt. A disposable Qdrant had no volume. The evaluator ran with a 768 MiB cgroup limit and its child process ended with signal 9 after 14.079 seconds, before it returned valid JSON or retrieval metrics. The captured Docker state for that child did not preserve an `OOMKilled` flag, so its precise signal source is unconfirmed. During the same attempt, Docker's OOM killer stopped the pre-existing `opspilot-v4-e2e-ai` container (exit 137, `OOMKilled=true`). I restarted that stateless AI container, confirmed `/healthz` returned HTTP 200, and left its model-cache mount read-only. The database, Redis, and Qdrant containers and volumes were not changed. The temporary Qdrant and network were removed. No retry with a higher memory cap was made.
+
 ## Preserved real-model findings
 
 V5 preserves the V4 real-model reports and acceptance thresholds. The earlier local results were:
@@ -38,11 +40,11 @@ V5 preserves the V4 real-model reports and acceptance thresholds. The earlier lo
 
 The isolated V4 AI container was previously OOM-killed during inference. This establishes a capacity failure, not an accuracy result. Current container inspection shows no recent restart or OOM flag, but that does not overturn the recorded prior inference failure.
 
-## V5 model runs
+## V5 model and retrieval runs
 
-V5 did not run another 48-case model benchmark or compare native and JSON Schema modes against a real model. There is no currently loaded local model, the Docker VM is already using about 2.7 GiB, and the V4 AI container itself is already using about 1 GiB. Repeating inference would have poor value and could harm the already-running local stack. The new comparison harness is available for a later isolated runtime with measured headroom.
+V5 did not run another 48-case Agent benchmark or compare native and JSON Schema modes against a real model. There is no currently loaded Agent model, the Docker VM is already near its measured baseline, and the V4 AI container is using about 700 MiB after restart. The bounded RAG attempt failed to return metrics at a 768 MiB cap and caused an OOM kill of that existing AI container. Repeating either run on the present Docker VM would risk other running services. The comparison harness is available for a later isolated runtime with measured headroom.
 
-Therefore V5 has no new cold/warm latency, P50/P95, model RSS peak, or format-quality result. The unified evaluator can record model-load state and first/subsequent decision latency. Ollama's API does not report process peak RSS; capture it with a controlled OS/container sampler during a qualified run. Do not infer peak memory from the model tag or file size.
+Therefore V5 has no new cold/warm Agent latency, P50/P95, model RSS peak, decision-format quality result, or RAG retrieval metrics. The unified evaluator can record model-load state, first/subsequent decision latency, and Linux cgroup memory limits. Ollama's API does not report process peak RSS; capture it with a controlled OS/container sampler during a qualified run. Do not infer peak memory from the model tag or file size.
 
 ## Qualification environment recommendation
 

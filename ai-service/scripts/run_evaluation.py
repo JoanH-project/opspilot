@@ -62,6 +62,27 @@ def host_memory_bytes() -> int | None:
     return None
 
 
+def execution_memory_limit_bytes() -> int | None:
+    """Return the current cgroup memory cap when the evaluator runs in a container."""
+    if platform.system() != "Linux":
+        return None
+    candidates = (
+        Path("/sys/fs/cgroup/memory.max"),
+        Path("/sys/fs/cgroup/memory/memory.limit_in_bytes"),
+    )
+    for candidate in candidates:
+        try:
+            raw = candidate.read_text(encoding="utf-8").strip()
+            if raw == "max":
+                return None
+            limit = int(raw)
+            if limit > 0:
+                return limit
+        except (OSError, ValueError):
+            continue
+    return None
+
+
 def ollama_state() -> dict:
     base_url = os.environ.get("AI_AGENT_EVAL_OLLAMA_URL", "http://localhost:11434")
     try:
@@ -99,11 +120,23 @@ def run_script(
     try:
         payload = json.loads(result.stdout)
     except json.JSONDecodeError as exc:
-        payload = {
-            "status": "BLOCKED",
-            "error_category": "EVALUATOR_OUTPUT_INVALID_JSON",
-            "stderr_category": type(exc).__name__,
-        }
+        if result.returncode < 0:
+            payload = {
+                "status": "BLOCKED",
+                "error_category": "SUBPROCESS_TERMINATED_BY_SIGNAL",
+                "signal_number": -result.returncode,
+            }
+        elif result.returncode != 0 and not result.stdout.strip():
+            payload = {
+                "status": "BLOCKED",
+                "error_category": "SUBPROCESS_EXITED_WITHOUT_REPORT",
+            }
+        else:
+            payload = {
+                "status": "BLOCKED",
+                "error_category": "EVALUATOR_OUTPUT_INVALID_JSON",
+                "stderr_category": type(exc).__name__,
+            }
     return payload, result.returncode, elapsed
 
 
@@ -299,6 +332,7 @@ def main() -> int:
             "python": platform.python_version(),
             "platform": platform.platform(),
             "host_memory_bytes": host_memory_bytes(),
+            "execution_memory_limit_bytes": execution_memory_limit_bytes(),
             "ollama": before,
             "peak_ollama_memory": "NOT_MEASURED_BY_OLLAMA_API",
         },

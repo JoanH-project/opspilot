@@ -1,0 +1,58 @@
+{
+  "schema_version": "opspilot-v5-evaluation/v1",
+  "run_id": "20261216T005755148543Z",
+  "created_at": "2026-12-16T00:57:55.148631+00:00",
+  "git_sha": "293298940b4e508892b0776f193f8d31c9ce950e",
+  "status": "PARTIAL",
+  "configuration": {
+    "suite": "rag",
+    "model": "not-applicable-rag-only",
+    "embedding_model": "intfloat/multilingual-e5-small",
+    "quantization": null,
+    "decision_mode": "not-applicable",
+    "context_budget_characters": 12000,
+    "dataset_sha256": {
+      "corpus.json": "6417909c7b96e38cd04b2eea6f7179990e4b0862be8890da76f3a291936ed4cb"
+    }
+  },
+  "runtime": {
+    "python": "3.11.15",
+    "platform": "Linux-7.0.12-linuxkit-aarch64-with-glibc2.41",
+    "host_memory_bytes": 4106604544,
+    "execution_memory_limit_bytes": 805306368,
+    "model_cache_size": "470.7 MiB (du -sh)",
+    "model_cache_mount": "read-only",
+    "ollama": {
+      "reachable": false,
+      "target_model_loaded_before_run": null
+    },
+    "peak_model_memory": "NOT_MEASURED"
+  },
+  "runs": [
+    {
+      "suite": "rag",
+      "payload": {
+        "status": "BLOCKED",
+        "error_category": "SUBPROCESS_TERMINATED_BY_SIGNAL",
+        "signal_number": 9,
+        "retrieval_metrics_available": false,
+        "kill_cause_confirmed": false
+      },
+      "exit_code": -9,
+      "elapsed_seconds": 14.079
+    }
+  ],
+  "isolation": {
+    "qdrant_container": "volume-free ephemeral container",
+    "qdrant_network": "temporary isolated Docker network",
+    "cleanup": "temporary Qdrant and network removed after the attempt",
+    "persistent_v3_qdrant_touched": false
+  },
+  "observed_during_attempt": {
+    "container": "opspilot-v4-e2e-ai",
+    "exit_code": 137,
+    "oom_killed": true,
+    "recovery": "container restarted; /healthz returned HTTP 200; data services left running"
+  },
+  "note": "The original captured runner output classified the missing child JSON as invalid JSON. The V5 evaluator now classifies negative subprocess return codes as signal termination. The captured child exit code was -9. Docker did not retain an OOMKilled flag, so the precise source of SIGKILL is unknown."
+}

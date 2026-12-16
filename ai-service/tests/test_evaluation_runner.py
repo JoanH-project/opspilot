@@ -1,3 +1,7 @@
+from pathlib import Path
+from types import SimpleNamespace
+
+from scripts import run_evaluation
 from scripts.run_evaluation import render_markdown
 
 
@@ -58,3 +62,21 @@ def test_evaluation_markdown_lists_case_failures_without_prompt_text():
     assert "Sensitive inputs and generated prose are omitted" in markdown
     assert "Runner status indicates execution completion" in markdown
     assert "System prompt contents" not in markdown
+
+
+def test_evaluation_runner_classifies_a_subprocess_killed_by_signal(monkeypatch):
+    monkeypatch.setattr(
+        run_evaluation.subprocess,
+        "run",
+        lambda *_args, **_kwargs: SimpleNamespace(stdout="", returncode=-9),
+    )
+
+    payload, exit_code, elapsed = run_evaluation.run_script(Path("evaluate_retrieval.py"))
+
+    assert payload == {
+        "status": "BLOCKED",
+        "error_category": "SUBPROCESS_TERMINATED_BY_SIGNAL",
+        "signal_number": 9,
+    }
+    assert exit_code == -9
+    assert elapsed >= 0

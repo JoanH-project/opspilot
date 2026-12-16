@@ -29,17 +29,39 @@ docker compose --env-file .env.v3 -f docker-compose.v3.yml run --rm --no-deps --
   /app/scripts/run_evaluation.py --suite agent
 ```
 
-Run the real retrieval corpus separately when the E5 model cache and isolated Qdrant are available:
+Run the real retrieval corpus only against a disposable Qdrant without a data volume. Do not point this script at the V3 persistent Qdrant. Build the current service image first, then use a temporary network, Qdrant, and read-only model cache:
 
 ```bash
-docker compose --env-file .env.v3 -f docker-compose.v3.yml run --rm --no-deps --build \
+set -euo pipefail
+network=opspilot-v5-rag-eval
+qdrant=opspilot-v5-rag-qdrant
+cleanup() {
+  docker rm -f "$qdrant" >/dev/null 2>&1 || true
+  docker network rm "$network" >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+docker build -t opspilot-v5-ai-eval ./ai-service
+docker network create "$network"
+docker run -d --name "$qdrant" --network "$network" \
+  --network-alias qdrant qdrant/qdrant:v1.20.0
+mkdir -p ai-service/evaluation/results
+docker run --rm --network "$network" --memory=1g --memory-swap=1g \
   --user "$(id -u):$(id -g)" \
-  -v "$PWD/ai-service/evaluation/results:/app/evaluation/results" \
-  --entrypoint /app/.venv/bin/python ai-service \
-  /app/scripts/run_evaluation.py --suite rag
+  -v opspilot_v3_ai_model_cache:/var/cache/huggingface:ro \
+  -v "$PWD/ai-service/app:/app/app:ro" \
+  -v "$PWD/ai-service/scripts:/app/scripts:ro" \
+  -v "$PWD/ai-service/evaluation:/app/evaluation:ro" \
+  -v "$PWD/ai-service/evaluation/results:/out:rw" \
+  -e PYTHONPATH=/app -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 \
+  -e AI_INTERNAL_TOKEN=local-rag-evaluation-token-1234567890 \
+  -e AI_QDRANT_URL=http://qdrant:6333 \
+  -e AI_MODEL_CACHE_DIR=/var/cache/huggingface \
+  -e AI_AGENT_EVAL_OLLAMA_URL=http://127.0.0.1:11434 \
+  --entrypoint /app/.venv/bin/python opspilot-v5-ai-eval \
+  /app/scripts/run_evaluation.py --suite rag --output-dir /out
 ```
 
-The RAG command requires Qdrant and the E5 model cache on the Compose network. It does not call Ollama. For an apples-to-apples decision-format experiment on a model that has already passed capacity screening, add `--compare-decision-modes` to the Agent command. The protected internal request carries the selected format override, so each run actually switches the FastAPI decision path without changing Spring's product configuration. Add `--context-budgets 6000 12000 16000` to compare context budgets. Combining both options performs 288 inferences across the frozen 48 cases. Do not run these experiments on the current constrained runtime. The report lists the mode and budget used for each run, and its top-level `COMPLETED` status means the harness ran, while each Agent payload separately reports whether the quality gates passed.
+The example assumes the existing model-cache volume is available and sufficient Docker headroom has been measured. The RAG suite does not call Ollama. For an apples-to-apples decision-format experiment on a model that has already passed capacity screening, add `--compare-decision-modes` to the Agent command. The protected internal request carries the selected format override, so each run actually switches the FastAPI decision path without changing Spring's product configuration. Add `--context-budgets 6000 12000 16000` to compare context budgets. Combining both options performs 288 inferences across the frozen 48 cases. Do not run these experiments on the current constrained runtime. The report lists the mode and budget used for each run, and its top-level `COMPLETED` status means the harness ran, while each Agent payload separately reports whether the quality gates passed.
 
 ## Metric definitions
 
@@ -55,4 +77,4 @@ The RAG command requires Qdrant and the E5 model cache on the Compose network. I
 
 The latest accepted historical results are preserved without editing labels or gates in [V4 Agent Evaluation](V4_AGENT_EVALUATION.md) and `docs/evaluation/`. Qwen2.5 1.5B and Qwen3 1.7B missed the frozen accuracy/request thresholds. The most recent full-stack inference was OOM-killed. On 2026-12-15 the V3 Ollama container reported no model loaded, and the configured local endpoint was unavailable on the host. V5 therefore does not rerun the 48-case suite or load another model on this machine.
 
-The current AI Service regression suite includes strict schema, context-boundary, tool-result injection, failure classification, and bounded retry tests. Those deterministic tests verify service behavior. They are not model-quality measurements and do not replace the preserved real Ollama results.
+The current AI Service regression suite includes strict schema, context-boundary, tool-result injection, failure classification, bounded retry, and evaluator process-termination reporting tests. Those deterministic tests verify service behavior. They are not model-quality measurements and do not replace the preserved real Ollama results. The 2026-12-16 V5 RAG attempt was killed with signal 9 at a 768 MiB cgroup cap and produced no retrieval metrics; see [the captured attempt](evaluation/v5-rag-capacity-20261216T005755Z.md).
